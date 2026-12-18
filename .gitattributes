@@ -1,0 +1,13 @@
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.png binary
+*.jpg binary
+*.gif binary
+*.woff* binary
+*.ttf binary
+*.pdf binary
+*.zip binary
+*.vsix binary
+frontend/public/drawio/** -text linguist-vendored
+**/package-lock.json linguist-generated

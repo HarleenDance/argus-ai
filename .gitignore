@@ -1,0 +1,74 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.db
+*.sqlite
+*.sqlite3
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+
+# Frontend / Node
+node_modules/
+frontend/node_modules/
+frontend/dist/
+.vite/
+
+# OS / IDE / Logs / Test artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+playwright-report/
+test-results/
+
+# Database backups (scripts/backup_db.ps1)
+backups/
+
+# Local exports, temporary builds and machine-specific artifacts
+/.screenshots/
+/tmp/
+/output/*
+!/output/pdf/
+!/output/plugins/
+/output/pdf/*
+!/output/pdf/Argus-AI-研发团队使用与推广手册.pdf
+/output/plugins/*
+!/output/plugins/Argus-Team-0.1.0.vsix
+!/output/plugins/Argus-Team-JetBrains-0.1.0.zip
+/smoke_taskfiles.txt
+/t019_out.txt
+*.exe
+*.msi
+*.pem
+*.key
+*.p12
+*.pfx
+*.sql
+*.sql.gz
+*.sqlite-*
+*.db-*
+*.bak
+*.tsbuildinfo
+*.local
+*.dump
+*.jks
