@@ -1,0 +1,39 @@
+{
+  "name": "argus-ai-desktop",
+  "version": "0.27.0",
+  "description": "Argus AI 桌面启动器（Electron 壳：自动拉起 Docker 服务并加载平台）",
+  "main": "electron/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --publish never"
+  },
+  "devDependencies": {
+    "electron": "^31.7.0",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "ai.argus.desktop",
+    "productName": "Argus AI",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "Argus-AI-Desktop.exe"
+    }
+  }
+}
