@@ -1,0 +1,102 @@
+<p align="center">
+  <img src="docs/argus.svg" width="100%" alt="Argus AI · 从代码变更到团队验收">
+</p>
+
+<p align="center">
+  <a href="https://github.com/HarleenDance/argus-ai/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/HarleenDance/argus-ai?color=5855d6&amp;label=release"></a>
+  <a href="https://github.com/HarleenDance/argus-ai/actions/workflows/ci.yml"><img src="https://github.com/HarleenDance/argus-ai/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="backend/pyproject.toml"><img alt="Python 3.11" src="https://img.shields.io/badge/Python-3.11-316ca0"></a>
+  <a href="frontend/package.json"><img alt="React and TypeScript" src="https://img.shields.io/badge/React-TypeScript-117b93"></a>
+  <a href="docker-compose.yml"><img alt="Docker Compose" src="https://img.shields.io/badge/Docker-Compose-2266bc"></a>
+</p>
+
+<p align="center">
+  <a href="#快速启动"><strong>快速启动</strong></a> ·
+  <a href="#试一次代码审查">示例审查</a> ·
+  <a href="output/pdf/Argus-AI-研发团队使用与推广手册.pdf">中文手册</a> ·
+  <a href="docs/team-integrations.md">团队接入</a> ·
+  <a href="CHANGELOG.md">迭代记录</a> ·
+  <a href="README.en.md">English</a>
+</p>
+
+# Argus AI
+
+**把一段 Git Diff 变成一份能复核的审查报告。** Argus AI 是可以自己部署的代码审查与研发协作平台。个人开发者可以在提 PR 前定位可疑改动，团队可以把需求、测试结果、提交号和验收意见放在一起，回答“改了什么、谁确认过、后来又改过没有”。
+
+先用内置示例试跑，无需模型密钥或 GitHub 授权。需要理解业务上下文、生成补丁或编写测试时，再接入自己的模型。
+
+![一次真实的本地规则审查。报告标出需要人工确认的 SQL 拼接位置，并展示分析方式、Token 用量和后续处理入口。](docs/guide-images/review.png)
+
+*上图使用内置 SQL 示例。审查定位到 `app/db/users.py:15`，评审人可以核对上下文、登记意见，或将结果导出为 Markdown。*
+
+## 快速启动
+
+准备好 Git、Python 3.10+ 和带 Compose v2 的 Docker。首次启动需要下载镜像和依赖。Python 在这里只负责生成本地配置，Linux 或 macOS 上可将 `python` 换成 `python3`。
+
+```sh
+git clone https://github.com/HarleenDance/argus-ai.git
+cd argus-ai
+python scripts/init_env.py
+docker compose up --build -d
+docker compose ps
+```
+
+三个服务都显示 `healthy` 后，打开 **[http://127.0.0.1:8080](http://127.0.0.1:8080)** 并注册。也可以打开 [数据库健康检查](http://127.0.0.1:8080/api/health)，确认返回 `"db":"connected"`。使用 `docker compose down` 停止服务，保留数据库卷。
+
+> [!IMPORTANT]
+> 空库的首位注册用户自动成为管理员。默认仅对本机开放。初始化脚本生成独立密钥和数据库密码，遇到已有 `.env` 会退出。升级时请先备份原配置与数据库，按[接入指南](docs/team-integrations.md)限制团队入口。
+
+## 试一次代码审查
+
+进入 **审查报告 → 新建审查**，选择下表中的示例，再点 **开始 AI 审查**。未配置模型时，报告会标明“规则降级引擎”。
+
+| 选择示例 | 本地规则的实测结果 | 你可以继续做什么 |
+| --- | --- | --- |
+| 干净代码示例 | 建议通过，未检出问题 | 读分页函数，核对它对上限和负数的处理 |
+| SQL 注入示例 | 建议修改，1 项待人工确认 | 查看第 15 行及后续调用，确认查询参数如何传入数据库 |
+
+两次示例的模型用量均为 0 Token。规则只覆盖部分模式，仍需结合调用链和测试判断风险。接入模型后，结论可能不同。
+
+**换成自己的代码**　先在目标仓库运行 `git diff --cached`，检查并去掉密钥、个人信息和不宜发送的内容，再把差异粘贴到新建审查窗口。报告会列出忽略的文件和截断情况。代码变更后新建一份报告，便于与上次结果对照。
+
+## 团队怎么用
+
+以“订单列表默认每页 20 条，最多 100 条”为例。
+
+| 环节 | 在 Argus AI 里做什么 | 带来的帮助 |
+| --- | --- | --- |
+| 定需求 | 用 SDD 模板明确缺省、越界和空值的处理规则，拆为任务并指派 | 开发和测试拿到同一套验收条件 |
+| 写代码 | 用 `@codebase` 检索工作区，按项目规则生成多文件修改提案 | 在写入前逐个文件查看差异，保留或放弃改动 |
+| 做测试 | 生成边界与回归用例，检查 0、1、100、101 等输入 | 区分“已生成测试”和“实际运行通过” |
+| 审改动 | 提交 Diff 或接入 GitHub PR，跟踪问题、修复建议和人工复核 | 每个问题都能回到代码位置核对 |
+| 做交接 | 执行人提交凭证，需求负责人复核。可绑定指定分支的 GitHub Actions | 新运行到来时提示复验，避免沿用过期结论 |
+| 看进度 | 从项目空间筛出未分配、未测试、待验收的任务，导出晨会简报 | 开会时直接讨论卡住的任务 |
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/guide-images/team-qa.png"><img src="docs/guide-images/team-qa.png" alt="批量测试设计与用例草案"></a><br><strong>测试设计</strong> · 检查用例的步骤与预期结果</td>
+    <td width="50%" valign="top"><a href="docs/guide-images/team-ops.png"><img src="docs/guide-images/team-ops.png" alt="项目集成与审计"></a><br><strong>集成与审计</strong> · 核对工作流与提交记录</td>
+  </tr>
+</table>
+
+[查看项目晨会](docs/guide-images/project.png) · [查看交付验收](docs/guide-images/task.png) · [查看多文件提案](docs/guide-images/preview.png) · [下载团队交接包](https://github.com/HarleenDance/argus-ai/releases/latest)
+
+## 按需接入
+
+| 能力 | 配置与边界 |
+| --- | --- |
+| 个人模型与知识检索 | 支持兼容 OpenAI 接口的服务，可按用户配置。检索内容与代码片段可能发往模型服务，先确认数据范围、费用和额度。 |
+| GitHub 与 IDE | [VS Code](output/plugins/Argus-Team-0.1.0.vsix) 和 [JetBrains](output/plugins/Argus-Team-JetBrains-0.1.0.zip) 插件可复制暂存差异。PR 审查回写与 Actions 验收分别配置。 |
+| Python 执行 | Compose 默认关闭。需要运行测试时按[隔离执行说明](docs/team-integrations.md#三运行-python-的两种团队部署方式)配置独立节点。 |
+| 终端与发布演练 | SSH 会操作真实主机。部署管道未绑定主机时为模拟，绑定后写入并读回清单。业务发布、健康检查和回退仍交给正式发布系统。 |
+
+## 开发与文档
+
+React、TypeScript 和 Monaco 构成浏览器工作区。Nginx 把 API、SSE 与 WebSocket 转给 FastAPI，业务数据存储在 PostgreSQL。后端单元测试使用独立 SQLite 数据库。
+
+- **第一次使用**　[16 页图文手册](output/pdf/Argus-AI-研发团队使用与推广手册.pdf) · [离线 HTML 源文件](frontend/src/handbook/team-guide.html) · 应用内「使用指南」
+- **团队负责人**　[接入与验收](docs/team-integrations.md) · [交接单模板](docs/team-handover.md)
+- **开发者**　[配置、接口与备份](docs/reference.md) · [开发和发版流程](CONTRIBUTING.md) · [第三方资源](docs/third-party.md)
+- **参与项目**　[查看每次迭代](CHANGELOG.md) · [提交问题或建议](https://github.com/HarleenDance/argus-ai/issues/new/choose)
+
+反馈时请附上版本、复现步骤和脱敏后的实际结果。请勿在公开 Issue 中粘贴私有仓库代码、密钥或完整日志。

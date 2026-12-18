@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-labelledby="title desc">
+  <title id="title">Argus AI · 从代码变更到团队验收</title>
+  <desc id="desc">一次提交分成代码审查和测试两条路径，汇合后交给人复核。</desc>
+  <defs>
+    <linearGradient id="sky" x2="1" y2=".45">
+      <stop stop-color="#0b132e"/><stop offset=".65" stop-color="#17204a"/><stop offset="1" stop-color="#162f47"/>
+    </linearGradient>
+    <linearGradient id="line">
+      <stop stop-color="#a9a5ff"/><stop offset=".64" stop-color="#80abff"/><stop offset="1" stop-color="#54f0cc"/>
+    </linearGradient>
+    <pattern id="dot" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="6" cy="6" r="1.2" fill="#a5c9ff" opacity=".16"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="300" rx="24" fill="url(#sky)"/>
+  <rect x="510" y="10" width="676" height="280" fill="url(#dot)"/>
+  <g font-family="Inter,Segoe UI,Arial,sans-serif">
+    <g transform="translate(62 55)">
+      <path d="M29 0 55 10v20q0 18-26 31Q3 48 3 30V10Z" fill="#847aff"/>
+      <path d="M12 27q17-22 34 0-17 22-34 0Z" fill="#fff"/>
+      <circle cx="29" cy="27" r="6.6" fill="#273465"/>
+      <circle cx="31" cy="25" r="2.4" fill="#92f5e4"/>
+    </g>
+    <text x="143" y="109" fill="white" font-size="74" font-weight="700" letter-spacing="-3">Argus <tspan fill="#9cafff">AI</tspan></text>
+    <text x="63" y="183" font-family="Microsoft YaHei,PingFang SC,Noto Sans CJK SC,sans-serif" font-weight="600" font-size="34" letter-spacing="2" fill="#fafbff">从代码变更到团队验收</text>
+    <text x="65" y="234" font-weight="600" font-size="16" letter-spacing="3.5" fill="#9fb3dc">SELF-HOSTED  /  CODE REVIEW</text>
+    <g fill="none" stroke="url(#line)" stroke-width="4">
+      <path d="M565 150H1114"/>
+      <path d="M600 150C680 150 657 73 725 73H866C934 73 904 150 994 150"/>
+      <path d="M600 150C680 150 657 227 725 227H866C934 227 904 150 994 150"/>
+    </g>
+    <g fill="#242853" stroke="#aea9ff" stroke-width="4">
+      <circle cx="599" cy="150" r="13"/><circle cx="724" cy="73" r="9"/><circle cx="724" cy="227" r="9"/>
+    </g>
+    <g stroke="#adbeff" stroke-width="1.5" fill="#1f2f56">
+      <rect x="755" y="48" width="142" height="50" rx="12"/>
+      <rect x="755" y="202" width="142" height="50" rx="12"/>
+    </g>
+    <g fill="#dce4ff" font-family="Consolas,monospace" font-size="19">
+      <text x="811" y="80">Review</text><text x="811" y="234">Tests</text><text x="563" y="196" fill="#b5c3ef">Diff</text>
+    </g>
+    <g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <g stroke="#bbafff"><circle cx="782" cy="70" r="8"/><path d="m788 76 7 7"/></g>
+      <path d="m773 226 7 7 13-14" stroke="#62ecd9"/>
+    </g>
+    <circle cx="1050" cy="150" r="64" fill="#5eead4" opacity=".09"/>
+    <circle cx="1050" cy="150" r="46" fill="#123f51" stroke="#5eead4" stroke-width="3"/>
+    <path d="m1030 150 14 14 27-29" fill="none" stroke="#73f3d9" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="1050" y="238" text-anchor="middle" font-family="Consolas,monospace" font-size="19" fill="#7ee9d5">Sign-off</text>
+  </g>
+</svg>

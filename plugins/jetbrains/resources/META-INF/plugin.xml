@@ -1,0 +1,18 @@
+<idea-plugin>
+  <id>local.argus.team</id>
+  <name>Argus AI Team</name>
+  <vendor>Argus Local</vendor>
+  <version>0.1.0</version>
+  <idea-version since-build="252"/>
+  <description>Open the Argus project board, view handoffs and prepare a staged diff for human-confirmed review.</description>
+  <depends>com.intellij.modules.platform</depends>
+  <actions>
+    <group id="Argus.Team" text="Argus AI" popup="true">
+      <add-to-group group-id="ToolsMenu" anchor="last"/>
+      <action id="Argus.Projects" class="local.argus.TeamAction$Projects" text="项目空间"/>
+      <action id="Argus.Handoffs" class="local.argus.TeamAction$Handoffs" text="交付验收"/>
+      <action id="Argus.Review" class="local.argus.TeamAction$Review" text="复制暂存区 Diff 并打开审查"/>
+      <action id="Argus.Configure" class="local.argus.TeamAction$Configure" text="设置平台地址"/>
+    </group>
+  </actions>
+</idea-plugin>

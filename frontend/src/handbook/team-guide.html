@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Argus AI · 研发团队使用与推广手册</title>
+<style>
+:root { --navy:#102c44; --ink:#1e3549; --muted:#536b7c; --teal:#006c63; --line:#d4e1e6; --soft:#f2f6f8; --mint:#e6f6f1; }
+* { box-sizing:border-box }
+body { margin:0; background:#e7edf0; color:var(--ink); font:15px/1.68 "Microsoft YaHei","Noto Sans SC","PingFang SC",sans-serif; overflow-wrap:anywhere }
+a { color:var(--teal); text-decoration:underline; text-underline-offset:.22em }
+nav { background:var(--navy); color:white; position:sticky; top:0; z-index:10; box-shadow:0 2px 8px #0f304627 }
+nav div { display:flex; align-items:center; gap:14px; max-width:210mm; margin:auto; padding:12px 16px }
+nav a { color:white; text-decoration:none; font-weight:700; margin-right:auto }
+select,button { color:var(--navy); background:white; font:inherit; font-size:14px; cursor:pointer; border:1px solid var(--line); border-radius:6px; padding:6px 10px; min-width:0 }
+nav button { background:#94e4cd; border-color:#94e4cd; flex-shrink:0 }
+main { margin:0 auto 48px; width:min(210mm,100%) }
+article { display:flex; flex-direction:column; min-height:297mm; background:white; padding:11mm 14mm 10mm; scroll-margin-top:80px; margin:22px 0; box-shadow:0 3px 12px #15324912 }
+header,footer { display:flex; align-items:center; justify-content:space-between; color:var(--muted); font-size:12px; line-height:1.5; gap:12px }
+header { padding-bottom:12px; border-bottom:1px solid var(--line); font-weight:700; letter-spacing:.07em }
+header b { color:var(--navy); font:700 17px Arial,sans-serif; letter-spacing:.03em }
+header b::before { content:""; display:inline-block; background:var(--teal); width:8px; height:15px; transform:skew(-14deg); margin-right:8px; vertical-align:-1px }
+footer { margin-top:auto; padding-top:12px; border-top:1px solid var(--line) }
+footer a { font:700 13px Consolas,monospace; text-decoration:none; white-space:nowrap }
+section { padding:20px 0 18px }
+h1,h2,h3,h4,p,ol,ul,pre { margin:0 }
+h1,h2,h3,h4,strong { color:var(--navy) }
+h1 { font-size:37px; line-height:1.34; margin:10px 0 14px; letter-spacing:.015em }
+h2 { font-size:30px; line-height:1.4; margin:0 0 7px }
+h3 { font-size:18px; margin:18px 0 7px; line-height:1.5 }
+h4 { font-size:16px; margin-bottom:5px }
+p+p { margin-top:7px }
+.lead { font-size:16px; color:var(--muted); line-height:1.7 }
+.key { font-size:13px; font-weight:700; letter-spacing:.095em; color:var(--teal) }
+small,.small { font-size:13.5px; color:var(--muted); line-height:1.65 }
+code,pre { font: .94em/1.6 Consolas,"Microsoft YaHei",monospace; font-variant-ligatures:none }
+code { color:#0b5556; background:#eef5f5; border-radius:3px; padding:1px 3px }
+pre { white-space:pre-wrap; overflow-wrap:anywhere; padding:12px 15px; margin:8px 0; border-radius:7px; color:#eaf4ff; background:var(--navy); font-size:14px }
+pre.sample { color:var(--ink); background:var(--soft); border:1px solid var(--line) }
+ul,ol { padding-left:1.5em }
+li+li { margin-top:5px }
+li::marker { color:var(--teal); font-weight:bold }
+table { border-collapse:collapse; width:100%; font-size:14.5px; line-height:1.6; margin:9px 0 }
+th,td { text-align:left; vertical-align:top; padding:8px 10px; border-bottom:1px solid var(--line) }
+th { color:var(--muted); background:var(--soft); font-size:13px }
+td:first-child { font-weight:700; color:var(--navy); width:22% }
+#projects td:first-child { width:14% }
+aside,.panel { padding:13px 16px; border-radius:6px; background:var(--mint); margin-top:14px }
+aside { border-left:4px solid var(--teal) }
+aside.warn { background:#fff4de; border-color:#c17b11 }
+aside.warn strong { color:#884900 }
+.flow { display:grid; grid-template-columns:repeat(4,1fr); gap:3px; margin:16px 0 6px }
+.flow div { background:var(--navy); color:white; padding:12px 12px 14px; font-size:16px; font-weight:700 }
+.flow div:last-child { background:var(--teal) }
+.flow span { display:block; color:#a3ead7; font:700 13px/1.9 Consolas,monospace }
+.flow small { display:block; color:#e6f1fa; font-size:13px; font-weight:400; margin-top:3px }
+.toc { display:grid; grid-template-columns:1fr 1fr; column-gap:20px }
+.toc a { display:flex; align-items:baseline; gap:10px; color:var(--ink); padding:8px 0; text-decoration:none; border-bottom:1px solid var(--line) }
+.toc a:hover { color:var(--teal); background:var(--mint) }
+.toc b { color:var(--teal); font:700 14px Consolas,monospace }
+.steps { margin:14px 0 0; padding:0; list-style:none; counter-reset:step }
+.steps li { margin:0 0 12px; padding-left:43px; position:relative; counter-increment:step }
+.steps li::before { content:counter(step,decimal-leading-zero); position:absolute; top:1px; left:0; width:32px; border-radius:6px; text-align:center; background:var(--mint); color:var(--teal); font:700 15px/30px Consolas,monospace }
+.steps strong { display:block; font-size:16px }
+label { display:flex; gap:8px; align-items:baseline; padding:5px 0; cursor:pointer }
+input { flex-shrink:0; width:16px; height:16px; accent-color:var(--teal); margin:0; transform:translateY(2px) }
+.copy { position:relative }
+.copy button { position:absolute; right:5px; top:5px; font-size:12px; padding:3px 6px; color:var(--teal) }
+.copy pre { padding-right:58px }
+#faq td:first-child { width:30% }
+#faq .search { margin:16px 0; border:1px solid var(--line); background:var(--soft); padding:12px; border-radius:8px }
+#faq .search label { color:var(--navy); font-weight:700 }
+#faq input { width:100%; height:auto; transform:none; font:inherit; padding:8px 10px; margin-bottom:7px; border-radius:5px; border:1px solid #91a7b5 }
+#faq .search button { margin:3px 2px 0 0 }
+#faq-results h4 { margin:12px 0 4px }
+#faq-results p { margin-bottom:10px }
+@media screen and (max-width:800px) {
+  article { min-height:0; padding:22px 5vw; margin:12px 0; scroll-margin-top:72px }
+  nav div { gap:8px }
+  nav a { font-size:14px; white-space:nowrap }
+  select,button { font-size:13px; padding:6px }
+  nav select { max-width:48% }
+  h1 { font-size:29px } h2 { font-size:24px }
+  .flow { grid-template-columns:repeat(2,1fr) }
+  .toc { grid-template-columns:1fr; gap:4px }
+  td,th { padding:7px 5px } td:first-child { width:25% }
+  .copy pre { padding:33px 12px 12px }
+  footer { font-size:11px }
+}
+@page { size:A4; margin:0 }
+@media print {
+  * { print-color-adjust:exact; -webkit-print-color-adjust:exact }
+  body { background:white }
+  nav,button,#faq .search { display:none }
+  main { margin:0; width:210mm }
+  article { margin:0; min-height:296.5mm; box-shadow:none; break-after:page }
+  article:last-child { break-after:auto }
+  th,td { padding:7px 10px }
+  section { padding:18px 0 12px }
+  #install pre { padding:9px 14px; line-height:1.5 }
+  #install h3 { margin-top:13px }
+  #start .toc a { padding:4px 0 }
+  #start h3 { margin-top:12px }
+  #start .flow { margin:10px 0 0 }
+  .copy pre { padding-right:15px }
+}
+</style>
+</head>
+<body>
+<nav aria-label="手册导航"><div><a href="#start">Argus AI</a><select aria-label="跳至章节"><option value="start">01 阅读导航</option></select><button type="button" id="print">打印 / PDF</button></div></nav>
+<main>
+<article id="start">
+<header><b>ARGUS AI</b><span>研发效能　/　v0.27.0　·　2026.12</span></header>
+<section>
+<div class="key">给研发负责人、产品、开发、测试与运维</div>
+<h1>研发团队使用与推广手册</h1>
+<p class="lead">建议先让一个小组在合并前用 Argus 审查真实变更。产品和测试补充验收条件，开发修复问题，另一名同事在代码仓库复核。保留现有工单、Git、CI 和发布审批。</p>
+<div class="flow">
+<div><span>01 / 产品</span>写清验收条件<small>工单与边界样例</small></div>
+<div><span>02 / 开发</span>提交变更审查<small>Diff 与提交号</small></div>
+<div><span>03 / 测试与复核</span>核对修复证据<small>CI 与独立意见</small></div>
+<div><span>04 / 发布负责人</span>按原流程发布<small>版本与回退记录</small></div>
+</div>
+<h3>先决定哪些功能要用</h3>
+<table>
+<tr><th>采用范围</th><th>团队动作</th><th>完成标志</th></tr>
+<tr><td>第一批</td><td>开发选小改动手动送审，在 PR 或合并请求里写回结果。</td><td>另一位同事能据此核对实际提交。</td></tr>
+<tr><td>第二批</td><td>共享一条需求，试拆解、分派、测试与送审。</td><td>负责人能定位待复验项，退出可撤权。</td></tr>
+<tr><td>单独评估</td><td>仓库自动回写、代码执行、SSH、生产发布。</td><td>接入范围、数据去向与回退方案经负责人验收。</td></tr>
+</table>
+<h3>按手头的任务查阅</h3>
+<div class="toc">
+<a href="#first"><b>02</b> 新人首次登录与示例审查</a>
+<a href="#diff"><b>03</b> 开发提交 PR 前的操作</a>
+<a href="#tasks"><b>04</b> 产品拆需求与跨账号交接</a>
+<a href="#code"><b>05</b> 工作区编码与测试</a>
+<a href="#gate"><b>06</b> 问题处理与人工复核</a>
+<a href="#release"><b>07</b> GitHub 接入与发布演练</a>
+<a href="#daily"><b>08</b> 站会、知识与工作报告</a>
+<a href="#install"><b>09</b> 管理员部署与首登</a>
+<a href="#ops"><b>10</b> 模型、成本与备份恢复</a>
+<a href="#plan"><b>11</b> 负责人分批推广与评估</a>
+<a href="#check"><b>12</b> 验收清单与故障处理</a>
+<a href="#projects"><b>13</b> 项目空间与团队晨会</a>
+<a href="#automation"><b>14</b> 测试草案、决策与群通知</a>
+<a href="#connect"><b>15</b> CI、隔离执行与 IDE 插件</a>
+<a href="#faq"><b>16</b> 常见问题与求助模板</a>
+</div>
+<aside><strong>使用前提</strong>　按受控内网、实名账号、已有 Git 和持续集成（CI）编写。推广排期与评估标准由团队决定。已有系统可从第 2 页开始。</aside>
+</section>
+<footer><span>依据　前端路由与菜单 · 后端配置及业务实现　｜　点击页码返回目录</span><a href="#start">01 / 16</a></footer>
+</article>
+
+<article id="first">
+<header><b>ARGUS AI</b><span>上手　/　所有成员</span></header>
+<section>
+<h2>第一次登录，先做一次示例审查</h2>
+<p class="lead">只用内置示例就能学会读报告。事先向平台管理员领取团队网址、允许使用的模型和求助渠道。成员无需各自安装 Docker。</p>
+<ol class="steps">
+<li><strong>用自己的账号进入</strong>打开团队网址，选择「登录」。首次使用且已获准注册时，在「注册」中填写用户名、邮箱和密码，点「创建账号并登录」。把用户名告诉分派人，别用显示名代替。若意外成为管理员，暂停操作并找平台负责人核实实例。</li>
+<li><strong>核对当前生效模型</strong>打开「模型配置 (BYOK)」查看「当前生效模型」。已使用团队默认模型就无需再添加。若显示未配置，可继续做示例。若显示陌生的服务地址，先联系管理员。</li>
+<li><strong>在「③ 审查报告」点「新建审查」</strong>选「干净代码示例」，会填入分页函数的变更。把标题改为「练习 · 分页参数」，检查自动填充的仓库、分支和 Git Diff，点击「开始 AI 审查」。示例无需连接 GitHub。</li>
+<li><strong>等报告完成，读三处信息</strong>先看审查模型与预处理提示，再看结论、问题位置和建议，最后展开「Diff 预览」与原始变更核对范围。记下报告编号或详情地址。若出现「规则降级引擎」，注明此次为规则检查。需要留档时可点「导出报告」，共享前检查内容。</li>
+<li><strong>用业务条件验证报告</strong>示例把 limit 限制在 1 到 100。想一想产品要求是将 0 调到 1，还是直接报错。模型无法替团队决定。即使问题为零，也要补上可执行的边界用例。</li>
+</ol>
+<h3>如何判断这次结果能否用于交接</h3>
+<table>
+<tr><th>页面信号</th><th>可以确认</th><th>下一步</th></tr>
+<tr><td>已完成，有模型名</td><td>已有审查结果。</td><td>核对变更范围、模型、事实和遗漏。</td></tr>
+<tr><td>降级或占位</td><td>可以演练流程。</td><td>标明模式，实质工作交给人工复核。</td></tr>
+<tr><td>失败或一直运行</td><td>还没有可采信的结论。</td><td>先刷新报告列表，再按第 12 页排查。</td></tr>
+</table>
+<aside class="warn"><strong>第一次练习的验收</strong>　退出后重新登录，能从「审查报告」找到刚才的记录，并说出检查了哪些文件、用的哪种引擎、还有哪一条验收条件需要人判断。练习数据不要计入试点成效。</aside>
+</section>
+<footer><span>核对位置　LoginPage · ModelProviderPage · NewReviewModal · ReviewConclusionCard</span><a href="#start">02 / 16</a></footer>
+</article>
+
+<article id="diff">
+<header><b>ARGUS AI</b><span>日常工作　/　开发与代码评审人</span></header>
+<section>
+<h2>已有项目，从一次 PR 开始</h2>
+<p class="lead">以下用虚构工单 PAG-17 演示。把审查放在开发提交和同事评审之间。GitLab 或其他仓库也可以走手动 Diff 路径。</p>
+<h3>1　选对变更范围</h3>
+<p>在业务仓库的功能分支执行。假设目标分支是已更新的 <code>origin/main</code>，其他项目换成实际目标分支。三种 Diff 按目的任选一种，逐一核对文件列表。</p>
+<pre>git status --short
+git rev-parse --short HEAD
+git diff origin/main...HEAD   # 已提交的分支变更，适合 PR
+git diff --cached             # 仅暂存区
+git diff                      # 仅已跟踪文件的未暂存变更</pre>
+<p class="small">未跟踪的新文件不会自动出现在这些 Diff 中。提交后重新核对范围和提交号。手动送审只复制所需的统一格式 Diff，保留文件头和行号，排除密钥、客户数据和无关文件。</p>
+<h3>2　送审，并确认报告覆盖了目标代码</h3>
+<ol>
+<li>「审查报告 → 新建审查」，填写真实仓库和分支。标题建议写成 <code>[PAG-17] 分页边界 · 短提交号</code>。粘贴变更，点「开始 AI 审查」。</li>
+<li>新变更使用新幂等键。相同用户重复使用同一键可能打开旧报告。不要沿用示例仓库名，也不要把旧报告当作最新提交的结果。</li>
+<li>核对报告中的过滤与截断提示。默认上限 60,000 字符，可由管理员调整。锁文件、压缩脚本等会被过滤。长变更按模块分批，并在 PR 列出每批报告及未覆盖部分。</li>
+</ol>
+<aside class="warn"><strong>100 分也可能没有审到代码。</strong> 过滤后内容为空时，后端可返回 <code>preprocessor</code> 和满分。检查有效变更，缺失部分按原有人工评审流程处理。</aside>
+<h3>3　复制到 PR 描述或工单</h3>
+<pre class="sample" data-copy>工单 PAG-17 ｜ 当前提交 &lt;SHA&gt; ｜ 目标分支 &lt;分支&gt;
+Argus 报告 &lt;编号&gt; ｜ 模型或降级方式 &lt;名称&gt; ｜ 未覆盖 &lt;范围&gt;
+问题与决定 &lt;复现条件、修复提交或不采纳理由&gt;
+验收 &lt;边界用例及 CI 链接&gt; ｜ 独立评审人 &lt;姓名&gt; ｜ 遗留风险 &lt;说明&gt;</pre>
+<p>普通同事可能打不开你的报告链接。把可共享的结论和测试证据直接写在 PR 中，避免只贴一个链接。改动后重新取 Diff、送审并更新记录。</p>
+</section>
+<footer><span>核对位置　api/routes/reviews.py · services/diff_processor.py · services/review_runner.py</span><a href="#start">03 / 16</a></footer>
+</article>
+<article id="tasks">
+<header><b>ARGUS AI</b><span>新需求　/　产品、负责人和执行人</span></header>
+<section>
+<h2>用两个账号跑通任务交接</h2>
+<p class="lead">以 PAG-17 为例。开发 A 创建需求，测试 B 负责边界验证。任务分配只共享本任务的描述、标准和交接记录。需要团队跟踪进度时，由 A 按第 13 页另行共享。</p>
+<h3>1　开发 A 创建需求，产品确认验收条件</h3>
+<p>「① 需求工厂 → 新建需求」。标题填「PAG-17 统一分页参数」，优先级选中，示例语言选 Python。在需求描述中输入以下规则，点「创建需求」。</p>
+<pre class="sample" data-copy>1. 列表接口缺省 limit=20、offset=0，返回标准化的整数参数。
+2. limit 小于 1 取 1，大于 100 取 100。offset 小于 0 取 0。
+3. 验收样例：缺省 → (20,0)，(0,-1) → (1,0)，(101,4) → (100,4)。
+4. 本次只处理整数和缺省输入，不改变排序及既有错误返回。</pre>
+<p class="small">规格不清时，可先用「SDD 文档工厂」生成文档，核对后点「保存修改 → 转入需求流水线」。</p>
+<h3>2　拆解后再分配</h3>
+<ol>
+<li>A 打开需求详情，点「AI 拆解为任务列表（SDD）」，核对描述和验收标准。</li>
+<li>点任务标题展开「分配与截止」，填 B 的用户名和日期，点「保存分配」。核对 <code>@用户名</code>。自领任务不能自己验收。</li>
+<li>B 进入「我的待办 → 交付验收」，核对每条标准，填写提交号或 CI 记录及验证结果，点「确认提交验收」。校验失败可选「报告阻塞」，说明需要的协助。</li>
+<li>A 进入「交付验收 → 我负责的 → 待验收」，打开任务，核对原系统凭证。选「验收通过」或「退回修改」，填复核意见并确认。退回后 B 刷新再提交。</li>
+</ol>
+<aside><strong>什么时候要复验？</strong> 修改关联的 TDD 测试或实现、重跑校验、重新打开已完成任务后，旧结论会标为历史版本。外部 Git 变化需自行核对。验收后 B 在待办另点「标记完成」。</aside>
+<h3>从详情导出 Markdown，附到共享工单</h3>
+<pre class="sample" data-copy>PAG-17 ｜ 负责人 A ｜ 执行人 B ｜ 截止 &lt;日期和时区&gt;
+验证范围 &lt;边界样例&gt; ｜ 交付物 &lt;测试及 CI 链接&gt; ｜ 待确认 &lt;分歧或阻塞&gt;</pre>
+<aside class="warn"><strong>交接前留档。</strong> 改派会开启新一轮，前一轮记录不再展示。重新 AI 拆解会替换任务及交接记录，请先导出并保存代码。</aside>
+</section>
+<footer><span>核对位置　RequirementsPage · MyTasksPage · HandoffsPage · api/routes/handoffs.py</span><a href="#start">04 / 16</a></footer>
+</article>
+
+<article id="code">
+<header><b>ARGUS AI</b><span>新需求　/　开发与测试</span></header>
+<section>
+<h2>从测试样例到可提交的代码</h2>
+<p class="lead">测试驱动开发（TDD）的关键是验证业务约定。只有团队允许执行生成代码且提供隔离的测试环境时，才运行沙盒或一键流水线。否则在现有开发环境和 CI 完成测试。</p>
+<h3>先在任务卡逐步操作</h3>
+<ol class="steps">
+<li><strong>① 生成测试（红灯）</strong>展开任务，生成后阅读「测试代码」。检查缺省值、0、1、100、101 和负偏移。确认断言的期望值来自工单。「红灯完成」仅表示已有测试代码。</li>
+<li><strong>② 生成实现（绿灯）</strong>对照测试和原接口检查参数、返回类型、依赖与副作用。若得到占位实现，停止复制到业务仓库。生成后仍要验证结果。</li>
+<li><strong>③ 沙盒运行测试</strong>Python 运行前先按第 15 页配置执行节点。Compose 默认关闭运行。隔离执行失败时停止，开发模式部分情况降级静态检查。其他语言走静态校验。核对「最近校验输出」。</li>
+</ol>
+<h3>选择编辑位置，确认改动写到了哪里</h3>
+<table>
+<tr><th>入口</th><th>保存结果与下一步</th></tr>
+<tr><td>在 AI 工作区打开</td><td>导入该任务。编辑关联的「TDD 测试」或「TDD 实现」文件并保存后，内容可同步回任务。返回需求刷新、重跑，再重新送审。</td></tr>
+<tr><td>Builder 一键落盘</td><td>把已有产物写入云端工作区的需求目录下 <code>src</code> 和 <code>tests</code>。空项可跳过，同一任务重新导入会更新原文件。先留存未同步改动。</td></tr>
+<tr><td>Composer</td><td>点「生成提案 → 查看逐行差异」，核对增删行再「写入」或「放弃」。如有未保存编辑或文件版本冲突，先保留改动再重新生成。</td></tr>
+<tr><td>打开本地项目</td><td>在支持的浏览器中授权工作副本。Ctrl+S 直接写回本地。「导入到云端」则上传文件。即使在本地模式，AI 上下文仍可能发送到服务端。</td></tr>
+</table>
+<aside><strong>送审前做最后一次比对。</strong> 业务仓库要有真实文件和提交。云端保存不会自动提交 Git。将选定改动整合到功能分支，检查差异、跑项目测试，按第 3 页审查真实变更。需求门禁还需要第 6 页的关联报告。</aside>
+<p class="small" style="margin-top:10px">熟悉后可用「一键流水线」补齐缺失产物并逐任务校验。通过后尝试异步送审，仍需确认报告完成。失败时「自愈修复」可能重新生成实现、重测并重送审，先留存旧版本并预估调用成本。</p>
+</section>
+<footer><span>核对位置　WorkspacePage · api/routes/workspace.py · api/routes/workflow.py</span><a href="#start">05 / 16</a></footer>
+</article>
+
+<article id="gate">
+<header><b>ARGUS AI</b><span>质量控制　/　评审人、测试与技术负责人</span></header>
+<section>
+<h2>处理问题，留下可核对的复核意见</h2>
+<p class="lead">需求负责人在需求详情点「提交 AI 审查」，从「关联审查记录」打开最新一条。该入口组装任务中的测试和实现。手动粘贴的 Diff 和工作区单文件审查不会自动关联这条需求。</p>
+<h3>1　开发核实问题</h3>
+<ul>
+<li>在报告详情或「④ 问题中心」按状态和严重级别筛选，先处理 critical / high。查看文件与上下文，记录可复现输入、实际值、预期值。误报要写明依据。</li>
+<li>可用「生成 AI 修复提示词」辅助修改。使用「AI 自动修复」时核对同名目标文件，检查整份补丁，人工「审核通过」后才可「应用到工作区」。</li>
+<li>应用补丁可能自动关闭问题。在真实分支验证并补回归测试，确认有效再保留「已处理」。验证失败就「重新打开」。代码变更后重新提交最新版本审查。</li>
+</ul>
+<h3>2　同事独立评审，报告持有人登记结论</h3>
+<p>另一位同事在 PR 中核对变更与 CI。报告归属人或获授权的管理视角用户打开已完成报告，点「人工复核」，选择「复核通过」或「复核驳回」，填理由并「提交复核结论」。系统允许报告归属人自行登记，因此独立意见要保留在 PR。</p>
+<pre class="sample" data-copy>复核驳回示例 ｜ PAG-17 ｜ 提交 &lt;SHA&gt;
+输入 (0,-1) 期望 (1,0)，当前只校正了 limit。请补 offset 下界测试。
+评审人 &lt;姓名&gt; ｜ 复验条件 &lt;新增用例通过，附同一提交的 CI 记录&gt;</pre>
+<h3>3　回到需求刷新「发布质量门禁」</h3>
+<table>
+<tr><th>平台检查</th><th>实际判定和需要补查的证据</th></tr>
+<tr><td>任务及测试</td><td>须有任务且全部完成，测试失败会阻塞。未实测、送审差异有偏差会提醒。绑定 CI 后，工作流未成功或双人验收不足均阻塞。</td></tr>
+<tr><td>行覆盖率</td><td>默认阈值 60%，只计算有测量值任务的算术平均。全部缺失仅警告。另查未测任务、重要分支与实际项目覆盖率。</td></tr>
+<tr><td>最新关联报告</td><td>审查已完成、结论非 <code>request_changes</code>、人工已批准且无未处理的 critical / high。额外检查降级、旧报告和其他未决问题。</td></tr>
+</table>
+<aside class="warn"><strong>保留历史证据。</strong> 「重跑审查」会复用原 Diff，清掉原问题和人工结论。再次登记复核也会覆盖旧结论。新版代码应新建审查，更新 PR 中的提交号和证据。</aside>
+</section>
+<footer><span>核对位置　services/pipeline_service.py · api/routes/reviews.py · AutoFixDrawer</span><a href="#start">06 / 16</a></footer>
+</article>
+
+<article id="release">
+<header><b>ARGUS AI</b><span>集成　/　仓库管理员与发布负责人</span></header>
+<section>
+<h2>分清仓库联动和发布演练</h2>
+<p class="lead">接入前保留手动审查通道。以下两种 GitHub 方式都有外部副作用，先在获准的测试仓库验证，各选一条跑通后再考虑组合。</p>
+<h3>路径 A　已有 PR 自动送审</h3>
+<ol>
+<li>管理员限定测试仓库，配置后端 <code>GITHUB_WEBHOOK_SECRET</code> 与 <code>GITHUB_TOKEN</code>。确认可读取 PR 差异和写评论，确认平台默认模型可处理该仓库的数据。仅开放经审批的回调路径。</li>
+<li>在仓库 Webhook 指向 <code>https://&lt;批准的域名&gt;/api/webhooks/github</code>，内容类型选 <code>application/json</code>，使用与后端相同的 Webhook 密钥，订阅 Pull requests。接收端处理 opened、synchronize、reopened。</li>
+<li>新开一个不含敏感数据的小 PR，更新一次提交。核对事件已接收、管理视角里报告对应最新 SHA、实际取到 Diff、PR 下有本次评论。仅收到 202 不能确认后续成功。</li>
+</ol>
+<aside><strong>谁能看？</strong> Webhook 报告无个人归属。普通用户在「我的提交」中可能看不到，管理员从管理视角的审查报告核对。未配 Token 时会跳过真实 Diff 拉取。回写失败时按第 3 页手工补充摘要。</aside>
+<h3>路径 B　从需求推送新的 PR</h3>
+<p>在需求详情检查所有任务的测试和实现，确认允许向目标库写入。填写 <code>owner/repo</code>，点「推送 GitHub PR」。平台将从目标分支创建 <code>argus/req-*</code> 分支，提交任务文件、创建 PR 和关联审查。核对目的仓库、文件路径与变更内容。</p>
+<p>该入口本身未启用审查任务的评论回写开关。若同时启用 Webhook，可能另起一次审查并产生额外费用。失败后先查远端是否已有分支、部分提交或 PR，再决定是否重试。</p>
+<h3>演练发布时只选开发环境</h3>
+<ol>
+<li>需求门禁满足后，按需点「推进阶段」，选择 DEV 和「不绑定（模拟发布）」，点「发布新版本」。到「⑤ 部署管道」看步骤与日志。独立「启动管道」有不同的检查流程。</li>
+<li>不绑定主机只做模拟。绑定 SSH 会真实写入并读回发布清单。即使显示成功，也没有证明业务构建物已替换、服务已就绪或流量已切换。</li>
+</ol>
+<p style="margin-top:8px">「⑥ 运维洞察」用于查看平台活动统计。「⑦ 智能终端」会连接真实主机，操作可能留痕。仅限获授权的运维人员使用，试点无需接入生产主机。</p>
+<aside class="warn"><strong>正式上线与回退</strong>　由发布负责人使用既有 CI/CD 部署经批准的提交，核对版本、业务冒烟与监控。异常按原预案回退并复验。平台「回滚」会再发起管道，不能据此确认生产已恢复。</aside>
+</section>
+<footer><span>核对位置　webhooks.py · review_runner.py · pipeline_service.py · deployment_runner.py</span><a href="#start">07 / 16</a></footer>
+</article>
+
+<article id="daily">
+<header><b>ARGUS AI</b><span>团队协作　/　日常节奏与复用</span></header>
+<section>
+<h2>把手册里的动作放进日常工作</h2>
+<p class="lead">工单保存需求与进度，PR 保存代码、评审和验证结果。Argus 的项目晨会汇总主动共享的需求，个人报告只覆盖本人范围。复盘时对照外部记录补齐遗漏。</p>
+<h3>一天怎么用</h3>
+<table>
+<tr><th>时点</th><th>谁在什么页面做什么</th><th>交给团队的内容</th></tr>
+<tr><td>站会前</td><td>团队看「项目空间 → 交付总览」（第 13 页）。个人在「交付验收 → 本页站会摘要」逐页查看自己参与的任务。</td><td>哪些任务受阻、谁负责复验、下一步做什么。</td></tr>
+<tr><td>提 PR 时</td><td>开发按第 3 页审查，测试补异常输入，评审人检查结论与当前提交。</td><td>一条带提交号、范围、处置和 CI 记录的 PR 摘要。</td></tr>
+<tr><td>收工前</td><td>成员点「AI 日报 → 日报 → 生成日报」。核对遗漏、降级标识、重复活动和状态。</td><td>「导出 Markdown」后补充平台外工作，删去敏感内容再按团队惯例共享。</td></tr>
+<tr><td>每周复盘</td><td>切换「周报」，与团队工单和仓库记录对照。负责人抽看有分歧的报告。</td><td>保留一条有复现条件的经验，删改一条误导性指令。</td></tr>
+</table>
+<h3>把反复发生的沟通变成可复用的材料</h3>
+<p><strong>指令库。</strong>「指令库 → 新建指令」，名称填「核对接口边界」，正文用下方示例，点「保存指令」。在「智能对话」的指令选择器插入，补上本次允许共享的验收条件。</p>
+<pre class="sample" data-copy>请逐条对照验收条件和本次变更，列出输入、期望值、已有测试和缺口。
+每个判断附文件和相关函数。不能从材料确认的内容单列为“待核实”。
+不要改文件。先给最可能影响现有调用方的一条反例。</pre>
+<p><strong>代码上下文。</strong> 对话中用 <code>@codebase</code> 检索已索引的工作区文件，核对命中的文件和版本。云端「项目规则」可维护根目录 AGENTS.md，保存后用一个小例子验证效果。重要约束仍由代码评审和 CI 检查。</p>
+<p><strong>经验与规范。</strong>「团队知识库 → 新增知识」在用户视角按归属过滤。要让项目成员查阅约定，进入「项目空间 → 规范与决策」发布。正式版本放入共享仓库，记录来源和变更依据。</p>
+<aside><strong>可选功能</strong>　技能中心、插件市场、模型竞技场可由指定人员用同一批脱敏样例评估。先核对指令来源、调用成本与效果，再决定是否推广。团队周报不能由单个账号的个人报告直接替代。</aside>
+</section>
+<footer><span>核对位置　DailyReportsPage · api/routes/reports.py · knowledge.py · services/project_rules.py</span><a href="#start">08 / 16</a></footer>
+</article>
+
+<article id="install">
+<header><b>ARGUS AI</b><span>平台管理　/　首次安装</span></header>
+<section>
+<h2>搭建一个受控的团队入口</h2>
+<p class="lead">新试点使用 PowerShell 和 Docker Compose。已有实例跳过建库和首个账号注册。</p>
+<h3>1　准备网络和独立配置</h3>
+<p>确认 Linux 容器可用、镜像源可达、8080 端口空闲。前端默认仅监听 <code>127.0.0.1:8080</code>。团队使用受控 HTTPS 入口，代理保留 SSE 流和 WebSocket 升级。</p>
+<pre>docker compose version
+if (-not (Test-Path -LiteralPath .env)) {
+    python scripts/init_env.py
+}</pre>
+<p class="small">在项目根目录执行。核对现有 .env 是否属于该实例，勿覆盖或分发开发环境密钥。</p>
+<table>
+<tr><th>配置组</th><th>启动前逐项核对</th></tr>
+<tr><td>数据库</td><td>设置 <code>POSTGRES_USER</code>、<code>POSTGRES_PASSWORD</code>、<code>POSTGRES_DB</code>，同步修改 <code>DATABASE_URL</code>。Compose 内数据库主机为 <code>postgres:5432</code>。已有数据卷的账号变更另做迁移。</td></tr>
+<tr><td>账号与入口</td><td>用密钥管理工具生成独立随机 <code>JWT_SECRET</code> 并妥善托管。<code>CORS_ORIGINS</code> 填实际访问源。将示例 Webhook 密钥换成独立随机值，未启用时不对外开放该路径。</td></tr>
+<tr><td>外部服务</td><td>首次演练可将 <code>LLM_API_KEY</code> 和 <code>GITHUB_TOKEN</code> 留空。真实使用前按第 10 页核定模型和成本，按第 7 页单独批准仓库集成。</td></tr>
+</table>
+<h3>2　启动并检查服务与数据库</h3>
+<pre>docker compose config --quiet
+docker compose up --build -d
+docker compose ps
+Invoke-RestMethod http://localhost:8080/health
+Invoke-RestMethod http://localhost:8080/api/health</pre>
+<p>确认三个服务健康。第一项检查返回 <code>status=ok</code> 与配置版本，第二项另有 <code>db=connected</code>。对照左上角版本和部署记录核实。</p>
+<aside class="warn"><strong>3　管理员先注册，再开放入口。</strong> 空库首个注册用户自动成为 admin。进入「用户与安全」确认身份后，让两名试点成员分别注册为 user。按名单限制注册与访问，核对权限后再发放正式入口。</aside>
+</section>
+<footer><span>核对位置　docker-compose.yml · .env.example · frontend/nginx.conf · auth.py · health.py</span><a href="#start">09 / 16</a></footer>
+</article>
+
+<article id="ops">
+<header><b>ARGUS AI</b><span>平台管理　/　运行维护</span></header>
+<section>
+<h2>管好模型费用、账号和恢复能力</h2>
+<p class="lead">给每个仓库确定允许上传的内容、可以使用的模型端点、预算责任人和异常处理人。未确认数据范围时只用合成示例。</p>
+<h3>模型配置与费用核对</h3>
+<ul>
+<li><strong>统一模型。</strong> 管理员在环境配置中设置 <code>LLM_BASE_URL</code>、<code>LLM_MODEL</code>、<code>LLM_API_KEY</code>。按变更流程重建后端容器并复查健康。用普通账号检查「当前生效模型」和示例报告实际模型名。</li>
+<li><strong>个人模型。</strong> 仅在团队允许时进入「模型配置 (BYOK) → 添加模型」，填名称、批准的 Base URL、模型名和所需密钥。添加后「测试连接」，必要时「切换使用」。激活的个人配置优先于平台默认，首次添加可能直接激活。</li>
+<li><strong>成本。</strong> 管理员点「用户与安全」中相应用户的「月度配额」数值，填非负整数，留空表示不限。用「数据统计」查月用量。输入与输出单价分开核对，另计重试、评测、自动送审、存储和人工复核成本。</li>
+</ul>
+<aside class="warn"><strong>不要把月度配额视为硬性花费上限。</strong> 部分后台审查调用没有走同一配额检查。平台显示的是估算值，需在模型服务商侧另设预算与告警，按实际账单核销。</aside>
+<h3>账号和数据范围</h3>
+<p>保留必要的管理员，日常用用户视角。定期核对账号与登录记录，离组时先交接在办需求、报告摘要和代码，再禁用账号。按项目组隔离、单点登录或独立审批有硬性要求时，先验证或补齐能力。不要用共享账号解决权限问题。</p>
+<h3>备份与恢复演练</h3>
+<p>项目自带的数据库脚本适用于 Compose 的 postgres 服务。在根目录按既定保留策略执行，默认保留最近 14 份，脚本会清理更早的同名备份。</p>
+<pre>powershell -File .\scripts\backup_db.ps1 -Keep 14</pre>
+<ol>
+<li>核对 <code>backups/argus_*.sql</code> 非空，受控异地保存。另行托管原配置和 <code>JWT_SECRET</code>，其变化会影响已存 SSH 与个人模型凭据的解密。</li>
+<li>「用户与安全 → 数据备份与导出」提供业务 JSON。默认每 24 小时一次、保留 7 份，Compose 未单独挂载后端快照目录。导出物仍可能含代码和业务数据，不能替代数据库备份。</li>
+<li>用隔离空库恢复 SQL，配套同版本应用和受控配置，关闭外部联动。核对账号、需求、工作区文件和报告抽样，记录恢复耗时、丢失时间窗和负责人。</li>
+</ol>
+</section>
+<footer><span>核对位置　config.py · crypto.py · llm/client.py · backup_service.py · scripts/backup_db.ps1</span><a href="#start">10 / 16</a></footer>
+</article>
+
+<article id="plan">
+<header><b>ARGUS AI</b><span>推广决策　/　研发负责人</span></header>
+<section>
+<h2>四周试点，按证据决定是否扩面</h2>
+<p class="lead">建议从一支有明确负责人的小组和一个低风险仓库开始。排期可调整。先验证节省的返工是否抵得过新增的审查、录入和维护成本。</p>
+<table>
+<tr><th>阶段</th><th>负责人和行动</th><th>进入下一阶段的条件</th></tr>
+<tr><td>第 1 周<br>准备与基线</td><td>技术负责人选仓库和适用 PR 范围。平台管理员提供账号与模型，测试负责人选历史同类 PR 作基线。</td><td>明确数据范围、预算和停用人。两位普通成员完成第 2 页演练。</td></tr>
+<tr><td>第 2 周<br>提交前审查</td><td>开发在合并前审查变更，评审人按第 3 页模板核对最新提交。记录降级和额外耗时。</td><td>抽样 PR 都能追溯至最新提交、问题决定、独立意见和 CI。</td></tr>
+<tr><td>第 3 周<br>跨角色试用</td><td>产品、开发和测试共同跑一条需求。运维演练备份恢复。需要自动化时只联动测试仓库。</td><td>指派和交接成功，测试可复现，模拟发布已明确标注，演练有记录。</td></tr>
+<tr><td>第 4 周<br>复盘与扩面</td><td>负责人比较基线和试点。每个新组指定一位带教人，复用模板和验收清单。</td><td>质量、时效和费用达到事先约定的标准，再逐仓库开放。样本不足就延长观察。</td></tr>
+</table>
+<h3>每周看四项，保留分母</h3>
+<table>
+<tr><th>指标</th><th>计算口径与来源</th></tr>
+<tr><td>实际覆盖</td><td>有最新提交审查记录的合入 PR 数 ÷ 约定范围内的合入 PR 数。按 PR 去重，单列规则降级、截断、演练与跳过原因。</td></tr>
+<tr><td>有效发现</td><td>人工确认值得修复的问题数 ÷ 已核实建议数。另查合并后遗漏的缺陷，记录影响等级。抽查零问题报告，避免只看命中。</td></tr>
+<tr><td>时间与返工</td><td>用仓库时间戳看首次请求评审到合并的中位时长。另记补充录入、误报核实和返工分钟数。按仓库、改动规模与类型分组比较。</td></tr>
+<tr><td>单位成本</td><td>试点增量费用与折算人力成本之和 ÷ 同期实际使用的去重 PR 数。用账单和工时估计，分母为零时记为无样本。</td></tr>
+</table>
+<aside><strong>建议的去留规则</strong>　先写下可接受的预算、等待时间和缺陷标准。发现不当数据流转、重大漏检或不可控收费时暂停相关功能，回到原有评审流程。出现多次重复录入时先删减步骤。审查次数、Token 数和日报篇幅不用于个人绩效排名。</aside>
+</section>
+<footer><span>本页为管理建议　｜　样本、阈值、排期与成本由团队确定，未使用真实业务统计</span><a href="#start">11 / 16</a></footer>
+</article>
+
+<article id="check">
+<header><b>ARGUS AI</b><span>随用随查　/　试点验收与支持</span></header>
+<section>
+<h2>试点验收单</h2>
+<p class="lead">由带教人主持，管理员和两名普通成员共同演示。网页版可临时勾选，结果请打印或记在试点工单中。以下模板可发给下一批成员。</p>
+<pre class="sample" data-copy>团队入口 &lt;内部网址&gt; ｜ 试点仓库 &lt;范围&gt; ｜ 生效日期 &lt;日期&gt;
+可使用的模型和数据 &lt;批准清单&gt; ｜ 禁止上传 &lt;排除项&gt;
+需求负责人 &lt;姓名&gt; ｜ 复核人 &lt;姓名&gt; ｜ 故障与费用联系人 &lt;渠道&gt;
+请先完成第 2 页练习。首个真实 PR 按第 3 页模板附上审查与验证结果。
+试点期间保留现有 CI、合并审批和发布流程。复盘时间 &lt;日期&gt;。</pre>
+<label><input type="checkbox">管理员核对两个健康接口、成员账号、模型去向、预算和备份恢复结果。</label>
+<label><input type="checkbox">A、B 各完成一次内置审查，能识别模型、预处理与降级，能重新找到报告。</label>
+<label><input type="checkbox">A 指派 B。双方在「交付验收」跑通提交、退回、再提交、通过并导出记录。</label>
+<label><input type="checkbox">开发提交一次真实变更，独立同事核对对应 SHA、未覆盖部分、测试和结论。</label>
+<label><input type="checkbox">测试能区分静态校验和实际执行。发布负责人指出正式发布与回退记录的位置。</label>
+<h3>常见问题先查这几处</h3>
+<table>
+<tr><th>现象</th><th>处理顺序</th></tr>
+<tr><td>登录失败或 403</td><td>核对实例、账号、数据归属和当前视角。连续 5 次失败会临时锁定 10 分钟。被禁用联系管理员，任务可见但需求不可见见第 4 页。</td></tr>
+<tr><td>模型没生效</td><td>检查当前生效模型、连接测试、月度用量和报告实际模型。若仅有占位内容或调用失败，先走人工流程，再联系管理员。</td></tr>
+<tr><td>报告停住</td><td>刷新列表判断后台是否完成。管理员检查 <code>/api/health</code>、服务状态、模型超时及代理 SSE 缓冲。先核对已有记录再重试。</td></tr>
+<tr><td>门禁找不到报告</td><td>从需求详情重新确认「关联审查记录」，勿拿手动报告替代。导航未跳转时从侧栏「审查报告」或需求内的报告链接进入。</td></tr>
+<tr><td>部署成功但无变化</td><td>核对是否模拟、是否仅写入清单。到实际发布系统核对版本和冒烟记录。暂停重复点击发布或回滚。</td></tr>
+</table>
+<aside><strong>求助时附上</strong>　发生时间、页面及版本、账号角色和视角、工单或报告编号、期望与实际结果、已尝试的操作。截图先脱敏，勿发送密钥、连接串、完整终端记录或含令牌的请求地址。</aside>
+</section>
+<footer><span>适用基线　Argus AI v0.27.0 含项目空间更新　｜　升级后复核权限、门禁和部署行为</span><a href="#start">12 / 16</a></footer>
+</article>
+
+<article id="projects">
+<header><b>ARGUS AI</b><span>项目协作　/　需求共享、晨会和撤权</span></header>
+<section>
+<h2>用同一条需求开一次项目晨会</h2>
+<p class="lead">沿用第 4 页的 PAG-17。开发 A 共享需求，产品和测试一起看进度。项目成员资格与任务指派彼此独立，加入项目不会取得个人工作区权限。</p>
+<h3>1　按职责加入，逐条确认共享</h3>
+<table>
+<tr><th>角色</th><th>第一次怎么做</th><th>能看到或操作什么</th></tr>
+<tr><td>负责人</td><td>「项目空间 → 创建项目 → 成员管理」，输入用户名，选角色，点「添加成员」。</td><td>管理成员、移交负责人、撤下共享、生成 AI 议程。</td></tr>
+<tr><td>协作者 A</td><td>打开本人需求，点「共享到项目」，选择项目，核对后点「确认共享」。</td><td>发布需求、规范与决策。在需求详情查共享项目与人数。</td></tr>
+<tr><td>只读成员</td><td>在「交付总览」点击提醒，展开需求查看任务和验收标准。</td><td>查阅、导出简报。只有交接双方能打开交接凭证。</td></tr>
+</table>
+<aside class="warn"><strong>共享前检查文字。</strong> 当前与后续成员都能看到需求全文、任务标题与标准、项目内执行人、期限、测试与验收状态、最新关联审查结论及高危问题数。变更会同步。实现、日志、Diff 和交接意见不随需求共享。</aside>
+<h3>2　先处理有证据的提醒</h3>
+<ol>
+<li>开发点「测试失败」或「需复验」定位任务。测试检查「缺少实测」，静态通过仍要补实测或核对 CI。逾期按 UTC 日期判断。</li>
+<li>双人验收只计本轮和当前版本。另查实际提交与门禁，审查记录可能较早。</li>
+<li>负责人点「AI 议程建议」，仅发送汇总数字，可能消耗配额。未配置、调用失败或额度用尽时显示本地建议。建议不触发审批。</li>
+<li>「导出简报」覆盖全部共享需求。到「规范与决策」发布结论和依据，记录不自动发给模型。</li>
+</ol>
+<h3>3　演练撤权，再扩大范围</h3>
+<p>负责人退出或停用前先移交。退出、被移除或降为只读会撤下本人共享的需求。原需求和已发布的规范、决策保留。重新加入需再次共享。</p>
+<aside><strong>验收动作</strong>　移除测试账号后，刷新原项目链接应看不到内容。另查任务分配、平台管理权限、备份与已下载文件，这些不会随项目撤权自动收回。</aside>
+</section>
+<footer><span>核对位置　ProjectsPage · api/routes/projects.py · services/project_service.py</span><a href="#start">13 / 16</a></footer>
+</article>
+
+<article id="automation">
+<header><b>ARGUS AI</b><span>团队日常　/　测试设计、知识与通知</span></header>
+<section>
+<h2>把验收条件变成可复用的回归计划</h2>
+<p class="lead">在「项目空间」进入一次迭代。用第 4 页的 PAG-17 做练习，先写清输入与预期，确认本人需求已共享到项目，再从「AI 任务」开始。</p>
+<h3>1　提交一批测试设计任务</h3>
+<ol>
+<li>勾选本人共享的需求，点「生成草案」。单批最多 10 条。生成会发送需求全文、任务标题、验收标准及已生成场景给当前模型，使用前确认数据授权。</li>
+<li>不同需求可并行。每条分三步保存。点「暂停」保留已完成步骤，「恢复」从未完成步骤重试。已经发出的模型调用仍可能计费。输入变化时重新建任务。</li>
+<li>展开输出，核对「AI 草案」或「本地模板」。点「导出用例」，补入数据、环境与执行人。需求或验证记录变化后，点「导出旧版」可留档，当前验收请重新生成。</li>
+</ol>
+<table>
+<tr><th>阶段</th><th>以分页为例，测试人员要补查什么</th></tr>
+<tr><td>验收用例</td><td>未传参数时是否取默认值，是否保持原排序和错误行为。</td></tr>
+<tr><td>边界与异常</td><td>验证 0、1、100、101 和负偏移量。描述未覆盖的输入需先问产品。</td></tr>
+<tr><td>回归计划</td><td>核对列表、导出和上下游调用方。记录版本、失败样例与 CI 结果。</td></tr>
+</table>
+<aside class="warn"><strong>判定原则</strong>　生成的每条用例均为未执行草案。生成成功不会把实际测试、人工验收或发布门禁改成通过。</aside>
+<h3>2　查明一项决策什么时候发生变化</h3>
+<p>打开「规范与决策」，选「项目决策」，写下结论与依据并发布。作者点「修订 → 保存新版本」。团队可从「版本历史」查旧文，或在「项目知识检索」勾选「包含已替换的历史版本」。以当前有效记录为准。</p>
+<p>「查找原文」只在项目内匹配关键词。负责人使用「AI 引用回答」时会发送问题和最多 4 条命中摘录，先核对每个编号对应的原文，再采纳建议。</p>
+<h3>3　按需发送一次晨会简报</h3>
+<p>负责人进入「集成与审计」，选已配置的飞书、钉钉或企业微信，预览短编号、汇总数字和提醒。确认群组与数据范围后再发送。未收到成功回执时先查群内记录，避免重复发送。</p>
+</section>
+<footer><span>核对位置　ProjectTools · team_ops.py · project_jobs.py · team_channels.py</span><a href="#start">14 / 16</a></footer>
+</article>
+
+<article id="connect">
+<header><b>ARGUS AI</b><span>平台接入　/　管理员、开发与项目负责人</span></header>
+<section>
+<h2>先接入一个项目，再扩展到其他仓库</h2>
+<p class="lead">按实际环境逐项启用。服务端配置与演练步骤见仓库内 <code>docs/team-integrations.md</code>。本页说明使用者能在界面核对的结果。</p>
+<h3>1　组织、项目与审计</h3>
+<p>平台管理员展开「项目空间 → 组织架构与执行环境」。输入注册用户名和部门路径，例如「研发中心/平台部/接口组」。一个账号归属一个部门，项目成员资格仍由负责人添加。</p>
+<p>负责人从「集成与审计」查成员加入、退出、角色变化、共享与工作流事件。归档会暂停测试设计任务，保留查阅、撤权和原有数据同步。恢复后手动继续任务。停用负责人前先移交项目。</p>
+<h3>2　让验收记录自动附上一次 GitHub Actions 结果</h3>
+<ol>
+<li>管理员按项目 ID 配置仓库、分支、工作流 ID 和已签名的 <code>workflow_run</code> 事件。用测试分支推送一次提交，核对「集成与审计」的运行号、提交 SHA 和结论。</li>
+<li>需求作者在「交付总览」展开需求，点「绑定 CI」。工作流成功后，执行人逐项核对标准并提交，负责人复核。双方记录会附上运行号、尝试次数和提交号。</li>
+<li>重跑或新提交触发新运行时，检查原结论是否待复验。CI 未成功、配置失效或双人任务未完成本轮验收时，需求发布门禁会阻塞。</li>
+</ol>
+<aside class="warn"><strong>核对提交范围。</strong> 系统按配置分支最近收到的工作流事件关联。一条分支上的其他变更也会触发复验。漏报事件、未触发工作流的提交或代码与需求不对应，仍需人工核对。</aside>
+<h3>3　确认代码在哪里执行</h3>
+<p>团队部署选 <code>worker</code> 或 <code>docker</code>，使用预置 Python 镜像。每次运行限制网络、内存、CPU、进程数、时间及输出。执行环境不可用时先排查节点。<code>local</code> 仅供可信开发测试。</p>
+<h3>4　在 IDE 发起审查</h3>
+<table>
+<tr><th>工具</th><th>安装与入口</th></tr>
+<tr><td>VS Code</td><td>从 VSIX 安装插件。在命令面板搜索 Argus AI，先设置平台地址。</td></tr>
+<tr><td>JetBrains</td><td>从磁盘安装 ZIP。进入 Tools → Argus AI，设置平台地址。</td></tr>
+</table>
+<p>先在 Git 暂存变更，选择「复制暂存区 Diff 并打开审查」，确认覆盖系统剪贴板。登录后在新审查框粘贴并核对，再主动提交。注意剪贴板历史与跨设备同步。</p>
+</section>
+<footer><span>核对位置　team_ci.py · python_runner.py · sandbox_queue.py · plugins/</span><a href="#start">15 / 16</a></footer>
+</article>
+
+<article id="faq">
+<header><b>ARGUS AI</b><span>团队答疑　/　排查与交接</span></header>
+<section>
+<h2>遇到问题，先确认是哪一步</h2>
+<p class="lead">先查账号和项目，再核对需求版本与执行记录。登录、模型、审查报告和发布问题见<a href="#check">第 12 页</a>。</p>
+<div class="search" hidden>
+<label for="faq-query">搜索第 12、16 页的常见问题</label>
+<input id="faq-query" type="search" placeholder="例如　CI、403、暂停、运行未完成" autocomplete="off">
+<div id="faq-topics"><button>权限</button> <button>模型</button> <button>CI</button> <button>测试</button> <button>插件</button> <button>清空</button></div>
+<div id="faq-results" aria-live="polite"></div>
+</div>
+<table>
+<tr><th>遇到的情况</th><th>先做什么，由谁处理</th></tr>
+<tr data-keys="权限 账号 部门 成员 管理员 404"><td>加入部门了，为什么看不到项目？</td><td>请项目负责人在「成员管理」核对账号和项目角色。部门归属不会授予项目权限。原需求需由作者主动共享。</td></tr>
+<tr data-keys="私有 只读 权限"><td>同事能看需求，却看不到我的 AI 任务？</td><td>测试草案仅作者可见。由作者在「AI 任务」导出，复核内容后放到团队批准的测试库。</td></tr>
+<tr data-keys="排队 中断 费用 限额 恢复"><td>生成中断会重复计费吗？</td><td>已发出的模型请求可能计费。暂停会保留完成的步骤。恢复前先核对用量与进度。满 10 项时先处理不再需要的暂停任务。</td></tr>
+<tr data-keys="变更 草案 历史 证据"><td>为什么只能导出旧版？</td><td>需求、验收标准或验证记录已变。旧版只供追溯。取消已过期的暂停任务，重新勾选当前需求生成测试设计。</td></tr>
+<tr data-keys="Docker 503 超时 沙盒 节点"><td>重跑显示「运行未完成」，能沿用上次通过吗？</td><td>不能。重跑会清除先前结果与覆盖率。管理员按接入文档自检执行节点，开发重新运行，再核对实际输出和版本。</td></tr>
+<tr data-keys="GitHub Actions SHA 409 绑定"><td>CI 已绿，为什么还要复验？</td><td>在「集成与审计」比对提交号、运行号和重试次数。确认推送触发了指定工作流。实时核对失败请管理员查读取权限、事件投递和配额。</td></tr>
+<tr data-keys="知识 检索 修订"><td>AI 引用了旧决策怎么办？</td><td>取消「包含已替换的历史版本」，点「查找原文」。按现行版本复核，有冲突先让决策负责人确认。</td></tr>
+<tr data-keys="飞书 钉钉 企业微信 机器人 群消息"><td>群里没收到简报怎么办？</td><td>预览不会发送。负责人查发送记录和目标群。回执不明确时先确认接收情况，避免重复推送。</td></tr>
+<tr data-keys="VS Code JetBrains IDE Git Diff"><td>插件为什么没有复制最新修改？</td><td>插件仅读取暂存区。先用 <code>git diff --cached</code> 核对本次内容，再复制、粘贴。超过 60000 字符请拆分。</td></tr>
+<tr data-keys="离职 审计 归档 权限"><td>项目结项后还能撤权吗？</td><td>可以。归档保留读取与撤权，共享数据仍可能变化。先导出凭证、移交负责人，再归档并检查权限和外部订阅。</td></tr>
+</table>
+<h3>仍未解决时，复制这份求助单</h3>
+<pre class="sample" data-copy>发生时间与时区　____　页面与角色　____　工单或任务编号　____
+操作步骤　____　预期结果　____　实际提示与已尝试操作　____</pre>
+<p class="small">只填写必要信息，截图先遮盖敏感内容。请勿粘贴密钥、完整请求地址、连接串或业务源码。</p>
+</section>
+<footer><span>先核实，再重试　｜　核对版本、费用和接收记录，减少重复操作</span><a href="#start">16 / 16</a></footer>
+</article>
+</main>
+<script>
+const picker = document.querySelector('select');
+for (const link of document.querySelectorAll('.toc a')) {
+  picker.add(new Option(link.textContent, link.hash.slice(1)));
+}
+picker.addEventListener('change', () => { location.hash = picker.value; });
+function reflectPosition() {
+  const pages = Array.from(document.querySelectorAll('article'));
+  const current = pages.filter(page => page.getBoundingClientRect().top <= 115).pop();
+  picker.value = current ? current.id : 'start';
+}
+window.addEventListener('scroll', reflectPosition, {passive:true});
+reflectPosition();
+document.getElementById('print').onclick = () => window.print();
+const query = document.getElementById('faq-query');
+const results = document.getElementById('faq-results');
+const questions = Array.from(document.querySelectorAll('#check table tr, #faq table tr')).filter(row => row.querySelector('td'));
+const normalize = text => text.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+function findQuestions() {
+  const words = query.value.trim().split(/\s+/).map(normalize).filter(Boolean);
+  results.replaceChildren();
+  if (!words.length) return;
+  const found = questions.filter(row => {
+    const text = normalize(row.textContent + ' ' + (row.dataset.keys || ''));
+    return words.every(word => text.includes(word));
+  });
+  const summary = document.createElement('p');
+  summary.textContent = found.length ? '找到 ' + found.length + ' 条解答' : '没有匹配项。请试试单个关键词，或使用页末的求助单。';
+  results.append(summary);
+  for (const row of found) {
+    const title = document.createElement('h4');
+    title.textContent = row.cells[0].textContent;
+    const body = document.createElement('p');
+    body.textContent = row.cells[1].textContent;
+    results.append(title, body);
+  }
+}
+query.closest('.search').hidden = false;
+query.addEventListener('input', findQuestions);
+for (const topic of document.querySelectorAll('#faq-topics button')) {
+  topic.onclick = () => {
+    query.value = topic.textContent === '清空' ? '' : topic.textContent;
+    findQuestions();
+    query.focus();
+  };
+}
+for (const sample of document.querySelectorAll('[data-copy]')) {
+  const wrap = document.createElement('div');
+  const button = document.createElement('button');
+  wrap.className = 'copy';
+  sample.before(wrap);
+  wrap.append(sample, button);
+  button.textContent = '复制';
+  button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(sample.textContent);
+      button.textContent = '已复制';
+    } catch {
+      const area = document.createRange();
+      area.selectNodeContents(sample);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(area);
+      button.textContent = '请手动复制';
+    }
+    setTimeout(() => { button.textContent = '复制'; }, 2500);
+  };
+}
+</script>
+</body>
+</html>

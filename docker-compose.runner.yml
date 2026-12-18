@@ -1,0 +1,8 @@
+# Optional host worker. The backend never receives a Docker socket.
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:${ARGUS_WORKER_DB_PORT:-55432}:5432"
+  backend:
+    environment:
+      SANDBOX_MODE: worker

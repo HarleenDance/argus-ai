@@ -1,0 +1,50 @@
+{
+  "name": "argus-team",
+  "displayName": "Argus AI 研发协作",
+  "description": "查看项目、交付验收、准备 Git 暂存区变更审查",
+  "version": "0.1.0",
+  "publisher": "argus-local",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "argus.team",
+        "title": "Argus AI: 项目空间"
+      },
+      {
+        "command": "argus.handoff",
+        "title": "Argus AI: 交付验收"
+      },
+      {
+        "command": "argus.review",
+        "title": "Argus AI: 复制暂存区 Diff 并打开审查"
+      },
+      {
+        "command": "argus.configure",
+        "title": "Argus AI: 设置平台地址"
+      }
+    ],
+    "configuration": {
+      "title": "Argus AI",
+      "properties": {
+        "argus.baseUrl": {
+          "type": "string",
+          "default": "http://localhost:8080",
+          "scope": "application",
+          "description": "Argus AI 的站点根地址，生产环境请使用 HTTPS。"
+        }
+      }
+    }
+  }
+}

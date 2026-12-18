@@ -1,0 +1,35 @@
+[简体中文](README.md) · [Release notes](CHANGELOG.md) · [Downloads](https://github.com/HarleenDance/argus-ai/releases/latest)
+
+# Argus AI
+
+Self-hosted code review and delivery tracking for developers and small teams. Paste a Git diff, inspect line-level findings, and export a Markdown report. Teams can connect requirements to test results, review decisions and GitHub Actions runs. The interface and detailed guides are primarily in Chinese.
+
+![A local review of the built-in SQL example with one finding and zero model tokens](docs/guide-images/review.png)
+
+## Run locally
+
+Install Git, Python 3.10+ and Docker with Compose v2. From a clean checkout, run the following commands.
+
+```sh
+git clone https://github.com/HarleenDance/argus-ai.git
+cd argus-ai
+python3 scripts/init_env.py
+docker compose up --build -d
+docker compose ps
+```
+
+On Windows, use `python` instead of `python3`. The setup script creates a local `.env` with unique secrets and refuses to overwrite existing settings. Keep it with your database backup. Open [the app](http://127.0.0.1:8080) once [the health endpoint](http://127.0.0.1:8080/api/health) returns `"db":"connected"`. The first registered account becomes an administrator. Access is bound to loopback by default.
+
+## Try a review without a key
+
+1. Register with **注册**. Open **审查报告** (reports) and click **新建审查** (new review).
+2. Choose **SQL 注入示例** and click **开始 AI 审查**. The built-in rules flag a query in `app/db/users.py` for human review. Compare the result with **干净代码示例**, the pagination example.
+3. To review your own changes, inspect and sanitize the output of `git diff --cached` before submitting it. Check the report for ignored files and truncation.
+
+## Optional integrations
+
+- Configure an OpenAI-compatible provider for model-assisted reviews, test drafts and multi-file proposals. Selected code and context may be sent to the provider. Check retention and costs before connecting a private repository.
+- Use [project settings](docs/team-integrations.md) to bind a branch and workflow, collect evidence and request another review when the run changes.
+- Python execution is disabled in Compose. Configure an isolated runner before using generated tests. SSH commands can affect real hosts. The deployment view provides a rehearsal or manifest check. Use your release system for production changes.
+
+See [development instructions](CONTRIBUTING.md), [configuration and API reference](docs/reference.md) and [third-party notices](docs/third-party.md). Please keep credentials and proprietary source out of public issues.
