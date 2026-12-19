@@ -73,6 +73,7 @@ import {
   EvalCaseListResponse,
   EvalLeaderboardResponse,
   EvalRun,
+  VerificationOptions,
   EvalRunListResponse,
   EvalStats,
   ReviewDetail,
@@ -1095,6 +1096,7 @@ export interface EvalRunFilters {
 }
 
 export interface EvalRunCreatePayload {
+  verification?: VerificationOptions;
   pipeline: string;
   provider?: { base_url: string; api_key: string; model: string } | null;
   include_unconfirmed?: boolean;
@@ -1114,12 +1116,12 @@ export const evalApi = {
     return request<EvalCaseListResponse>(url, { viewAttempt: view });
   },
 
-  confirmCase(view: ViewMode, id: string, confirmed: boolean): Promise<EvalCase> {
+  confirmCase(view: ViewMode, id: string, confirmed: boolean, reviewed_output?: unknown): Promise<EvalCase> {
     const url = buildUrl(`/api/eval/cases/${encodeURIComponent(id)}/confirm`, { view });
     return request<EvalCase>(url, {
       method: 'PATCH',
       viewAttempt: view,
-      body: JSON.stringify({ confirmed }),
+      body: JSON.stringify({ confirmed, reviewed_output }),
     });
   },
 

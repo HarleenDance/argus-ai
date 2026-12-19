@@ -14,6 +14,8 @@ The diff calls `average(orders)`. A second reviewer disagrees about the empty-li
 
 *The screenshot uses scripted model responses and illustrative usage. Verification is opt-in. Only enable it for code you can share with both model providers.*
 
+[Verification guide (Chinese)](docs/verification.md) · [Sample project](examples/verification/orders) · [Example diff](examples/verification/changes.diff)
+
 ## Run locally
 
 Install Git, Python 3.10+ and Docker with Compose v2. From a clean checkout, run the following commands.

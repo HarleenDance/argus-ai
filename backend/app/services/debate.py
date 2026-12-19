@@ -96,6 +96,18 @@ async def one_round(job, context, item, row):
         manual(item, row, "unsupported")
     else:
         row["evidence"] = [refs[n - 1] for n in dict.fromkeys(judge.citations)]
+        # A real source line can still be unrelated. For withdrawal require a
+        # caller/definition or literal match sharing an identifier with the change.
+        words = set(WORD.findall(anchor["text"])) - {"return", "self", "True", "False", "None"}
+        if judge.stance == "withdrawn" and not any(
+            ref["kind"] in {"definition", "caller", "match"}
+            and words.intersection(WORD.findall(ref["text"]))
+            and any(proof["path"] == ref["path"] and abs(proof["line"] - ref["line"]) <= 2
+                    for proof in row["evidence"])
+            for ref in refs
+        ):
+            manual(item, row, "unsupported")
+            return
         item.needs_manual_confirmation = False
         row.update(decision=judge.stance, reason="verified")
 

@@ -10,7 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import ViewScope, resolve_view_scope
 from app.db.session import get_db
-from app.services.review_metrics import summarize
+from app.services.review_metrics import paired, summarize
+from app.services.verification import prepare_options
 from app.models.eval import EvalCase, EvalRun
 from app.schemas.eval import (
     EVAL_PIPELINES,
@@ -49,6 +50,7 @@ def _case_to_item(case: EvalCase) -> EvalCaseItem:
 
 def _run_to_item(run: EvalRun) -> EvalRunItem:
     return EvalRunItem(
+        comparison=paired(run.results or []) if run.pipeline == "review" else None,
         review_metrics=summarize(run.results or []) if run.pipeline == "review" else None,
         id=str(run.id),
         pipeline=run.pipeline,
@@ -111,6 +113,10 @@ async def confirm_eval_case(
 ) -> EvalCaseItem:
     """Confirm (or un-confirm) a golden eval case for arena runs."""
     case = await _get_case_or_404(db, case_id, scope)
+    if payload.reviewed_output is not None:
+        if case.pipeline != "review" or not payload.confirmed or case.owner_id != scope.user.id:
+            raise HTTPException(422, "仅可在确认本人审查样本时修订期望结果")
+        case.expected_text = payload.reviewed_output.model_dump_json()
     case = await eval_service.confirm_case(db, case, payload.confirmed)
     return _case_to_item(case)
 
@@ -134,9 +140,15 @@ async def create_eval_run(
     db: AsyncSession = Depends(get_db),
 ) -> EvalRunItem:
     """Run the model arena on one pipeline's confirmed golden set."""
+    options = None
+    if payload.verification:
+        if payload.pipeline != "review" or payload.provider or payload.include_unconfirmed:
+            raise HTTPException(422, "对照评测仅支持已确认的审查样本和当前主审模型")
+        options = await prepare_options(db, scope.user.id, payload.verification)
     try:
         run = await eval_service.run_arena(
             db,
+            verification=options,
             owner_id=scope.user.id,
             pipeline=payload.pipeline,
             provider=(

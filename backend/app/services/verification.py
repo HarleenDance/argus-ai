@@ -10,13 +10,25 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.core.config import settings
-from app.llm.client import ProviderOverride, llm, provider_from_row
+from app.llm.client import LLMQuotaExceededError, ProviderOverride, llm, provider_from_row
 from app.models.llm_provider import LLMProvider
 from app.prompts.code_review import build_code_review_messages
 from app.schemas.review import LLMReviewOutput, VerificationOptions
 from app.services import debate
 from app.services.review_metrics import location
 from app.services.review_context import Context, snapshot
+
+
+_slots = asyncio.Semaphore(settings.REVIEW_VERIFICATION_PARALLEL)
+
+
+def eligible(owner):
+    users = {s.strip().lower() for s in settings.REVIEW_VERIFICATION_USERS.split(",") if s.strip()}
+    return settings.REVIEW_VERIFICATION_ENABLED and (not users or str(owner).lower() in users)
+
+
+class BudgetReached(Exception):
+    """No further model calls for this review."""
 
 
 async def verifier(db, owner, key):
@@ -29,6 +41,10 @@ async def verifier(db, owner, key):
 
 
 async def prepare_options(db, owner, options: VerificationOptions) -> dict:
+    if not eligible(owner):
+        raise HTTPException(403, "此账号尚未开放跨模型复核")
+    if options.debate and options.max_calls < 4:
+        raise HTTPException(422, "单轮质证至少需要 4 次额外调用预算")
     if options.debate and not options.workspace_folder:
         raise HTTPException(422, "单轮质证需要指定工作区目录")
     secondary = await verifier(db, owner, options.provider_id)
@@ -49,27 +65,34 @@ def reconcile(original: LLMReviewOutput, independent: LLMReviewOutput) -> tuple[
     remaining = list(independent.issues)
     records = []
     for item in output.issues:
-        match = next((i for i in remaining if location(i) == location(item)), None)
+        # Identical coordinates alone do not establish identical consequences.
+        match = next((i for i in remaining if location(i) == location(item)
+                      and i.title.strip().casefold() == item.title.strip().casefold()), None)
+        agree = bool(match and match.severity == item.severity)
         if match:
             remaining.remove(match)
-        agree = bool(match and match.severity == item.severity)
-        if not agree or match.needs_manual_confirmation:
+            levels = ("info", "low", "medium", "high", "critical")
+            item.severity = max(item.severity, match.severity, key=levels.index)
+            if match.confidence is not None:
+                item.confidence = min(item.confidence if item.confidence is not None else 1, match.confidence)
+        if not agree or (match and match.needs_manual_confirmation):
             item.needs_manual_confirmation = True
         records.append({"origin": "both" if match else "primary", "agreement": agree})
     for item in remaining:
         output.issues.append(item.model_copy(update={"needs_manual_confirmation": True}))
         records.append({"origin": "secondary", "agreement": False})
     for item, row in zip(output.issues, records):
-        row.update(title=item.title[:255], path=item.file_path[:512], line=item.line_number,
+        row.update(category=item.category, title=item.title[:255], path=item.file_path[:512], line=item.line_number,
                    decision="manual" if item.needs_manual_confirmation else "confirmed")
-    if remaining or original.verdict != independent.verdict:
+    if remaining or original.verdict != independent.verdict or any(not r["agreement"] for r in records):
         output.score = min(original.score, independent.score)
         output.verdict = "request_changes" if (
             "request_changes" in (original.verdict, independent.verdict)
-            or any(i.severity in ("high", "critical") for i in remaining)
+            or any(i.severity in ("high", "critical") for i in output.issues)
         ) else "comment"
     if any(not row["agreement"] for row in records):
-        output.summary += " · 两个模型有分歧，请核对标记项。"
+        output.score = min(output.score, 69 if output.verdict == "request_changes" else 89)
+        output.summary = f"两次审查共保留 {len(output.issues)} 项，存在分歧，请核对标记项。"
     return output, records
 
 
@@ -82,11 +105,17 @@ class Verification:
         self.options = options
         self.trace = {"status": "pending", "steps": [], "items": [], "tokens": 0, "estimated_usd": 0}
         self.cost = Decimal(0)
+        self.limit = options.get("max_calls", 5)
+        self.token_limit = options.get("max_tokens", 18000)
+        self.trace["policy"] = {k: options.get(k) for k in
+                                ("max_calls", "max_tokens", "max_issues", "timeout_seconds", "debate")}
 
-    def can_ask(self):
-        return len(self.trace["steps"]) < 5
+    def can_ask(self, reserve=1):
+        return len(self.trace["steps"]) + reserve <= self.limit and self.trace["tokens"] < self.token_limit
 
     async def ask(self, stage, messages, schema, provider):
+        if not self.can_ask():
+            raise BudgetReached()
         started = time.monotonic()
         step = {"stage": stage, "model": provider.model if provider else settings.LLM_MODEL,
                 "status": "incomplete"}
@@ -123,32 +152,45 @@ class Verification:
         }
         return context
 
-    async def run(self, first, diff):
+    async def run(self, first, diff, *, truncated=False):
         if first.is_fallback:
             self.trace["status"] = "fallback"
             return first.data
         try:
-            async with asyncio.timeout(45):
+            if not eligible(self.owner):
+                self.trace["status"] = "disabled"
+                return first.data
+            async with asyncio.timeout(self.options.get("timeout_seconds", 45)), _slots:
                 self.peer = await verifier(self.db, self.owner, self.options["provider_id"])
                 if self.peer.model.casefold() == first.model.strip().casefold():
                     self.trace["status"] = "same_model"
                     return first.data
-                second = await self.ask("independent", build_code_review_messages(diff),
+                second = await self.ask("independent", build_code_review_messages(diff, diff_truncated=truncated),
                                         LLMReviewOutput, self.peer)
                 output, self.trace["items"] = reconcile(first.data, second)
-                context = await self.load_context(diff)
+                context = None if truncated else await self.load_context(diff)
+                if truncated:
+                    self.trace["context"] = {"status": "truncated"}
                 if context:
                     for item, row in zip(output.issues, self.trace["items"]):
                         row["anchor"] = context.anchor(item)
                 self.trace.update(status="complete", verdicts=[first.data.verdict, second.verdict])
                 if self.options.get("debate"):
                     selected = debate.candidates(output, self.trace["items"])
-                    for item, row in selected[:1]:
-                        await debate.one_round(self, context, item, row)
+                    for index, (item, row) in enumerate(selected):
+                        if index >= self.options.get("max_issues", 1) or not self.can_ask(3):
+                            debate.manual(item, row, "budget")
+                            continue
+                        try:
+                            await debate.one_round(self, context, item, row)
+                        except BudgetReached:
+                            debate.manual(item, row, "budget")
                     await debate.associate(self, context, output, self.trace["items"])
                     if selected or any(r["decision"] == "merged" for r in self.trace["items"]):
                         debate.finalize(output, self.trace["items"])
                 return output
+        except LLMQuotaExceededError:
+            self.trace["status"] = "quota"
         except TimeoutError:
             self.trace["status"] = "timeout"
         except Exception:

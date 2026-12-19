@@ -159,6 +159,12 @@ async def run_review_task(
             # session so the background task uses the user's configured model
             # (e.g. GLM-5.2) without holding a db session across the HTTP call.
             provider_override = await resolve_active_provider(factory, review_owner_id)
+            if options and review_owner_id:
+                from app.llm.client import _check_monthly_quota, LLMQuotaExceededError
+                async with factory() as q_session:
+                    over, message = await _check_monthly_quota(q_session, review_owner_id)
+                if over:
+                    raise LLMQuotaExceededError(message)
             # Team knowledge injection: feed accumulated lessons/standards so
             # the review applies what the team already learned (v0.23.0).
             knowledge_context = ""
@@ -196,7 +202,9 @@ async def run_review_task(
             async with factory() as v_session:
                 verification = Verification(v_session, review_owner_id, review_id, options,
                                             provider_override if not llm_res.is_fallback else None)
-                review_output = await verification.run(llm_res, diff_res.processed_diff)
+                review_output = await verification.run(
+                    llm_res, diff_res.processed_diff, truncated=diff_res.diff_truncated
+                )
 
         # Step 3: persisting
         async with factory() as session:
@@ -342,6 +350,7 @@ async def run_review_task(
                         input_text=json.dumps(
                             {
                                 "diff": diff_res.processed_diff,
+                                "diff_truncated": diff_res.diff_truncated,
                                 "title": review_title,
                                 "repo_name": review_repo,
                                 "branch": review_branch,
@@ -367,8 +376,8 @@ async def run_review_task(
                 "verdict": review_output.verdict,
                 "score": review_output.score,
                 "issues_count": len(issue_rows),
-                "total_tokens": llm_res.total_tokens,
-                "estimated_cost_usd": float(llm_res.estimated_cost_usd),
+                "total_tokens": llm_res.total_tokens + (verification.trace["tokens"] if verification else 0),
+                "estimated_cost_usd": float(llm_res.estimated_cost_usd + (verification.cost if verification else 0)),
                 "duration_ms": duration_ms,
                 "diff_truncated": diff_res.diff_truncated,
                 "ignored_files": diff_res.ignored_files,

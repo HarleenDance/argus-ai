@@ -39,6 +39,8 @@
 
 在 **审查报告 → 新建审查 → 跨模型复核** 选择另一模型。要补查代码，先把改动后的项目导入工作区，勾选单轮质证并填写目录。启用前请确认代码可发送给两个模型。默认关闭，普通审查和 GitHub 自动审查流程保持不变。
 
+[动手复现与评测说明](docs/verification.md) · [示例工程](examples/verification/orders) · [示例 Diff](examples/verification/changes.diff)
+
 ## 快速启动
 
 准备好 Git、Python 3.10+ 和带 Compose v2 的 Docker。首次启动需要下载镜像和依赖。Python 在这里只负责生成本地配置，Linux 或 macOS 上可将 `python` 换成 `python3`。

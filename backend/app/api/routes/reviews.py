@@ -391,6 +391,8 @@ async def rerun_review(
     await db.execute(delete(ReviewIssue).where(ReviewIssue.review_id == review_id))
     review.status = "pending"
     review.verdict = None
+    # Re-running a historical report must not silently resend code to a second provider.
+    review.verification_options = None
     review.verification_trace = None
     review.score = None
     review.summary = None

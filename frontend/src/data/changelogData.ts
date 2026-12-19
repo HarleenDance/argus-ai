@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.33.0';
+export const CURRENT_VERSION = 'v0.34.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.34.0',
+    title: '按风险和预算分配复核资源，比较初审与复核结果',
+    date: '2026-12-19',
+    isMajor: false,
+    isLive: true,
+    summary: '为单次审查设置条数、调用次数、时间和 Token 停止阈值，支持按账号开放。竞技场可修订人工标注，并列比较相同初审输出在复核前后的质量与开销。',
+    items: [{ type: 'feat', text: '单次审查默认不复核。Token 按响应累加，最后一次可能超出阈值。已有部署需同步 APP_VERSION 并重启后端，首次启动自动补充可空字段。', pr: 'review' }],
+  },
   {
     version: 'v0.33.0',
     title: '在报告里查看质证时间线和代码引用',

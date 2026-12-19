@@ -50,3 +50,15 @@ async def test_independent_failure_and_success(monkeypatch):
     session = v.Verification(None, uuid4(), uuid4(), {"provider_id": "id"}, None)
     assert await session.run(first, "diff") == first.data
     assert session.trace["status"] == "timeout" and "no leak" not in str(session.trace)
+
+
+def test_same_line_different_findings_and_severity():
+    primary, other = report(2), report(2)
+    primary.issues[0].severity = "low"
+    other.issues[0].confidence = .3
+    out, rows = v.reconcile(primary, other)
+    assert not rows[0]["agreement"]
+    assert out.issues[0].severity == "high" and out.issues[0].confidence == .3
+    other.issues[0].title = "unrelated effect"
+    out, rows = v.reconcile(primary, other)
+    assert len(out.issues) == 2 and all(i.needs_manual_confirmation for i in out.issues)

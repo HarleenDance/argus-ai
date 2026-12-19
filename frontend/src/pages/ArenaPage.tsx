@@ -14,8 +14,8 @@ import {
 import { useView } from '../contexts/ViewContext';
 import { ApiError, evalApi } from '../lib/api';
 import { formatRelativeTime } from '../lib/utils';
-import { ReviewMetrics } from '../components/reviews/VerificationPanel';
-import { EvalCase, EvalLeaderboardEntry, EvalRun, EvalStats } from '../types';
+import { ReviewMetrics, VerificationSetup } from '../components/reviews/VerificationPanel';
+import { VerificationOptions, EvalCase, EvalLeaderboardEntry, EvalRun, EvalStats } from '../types';
 
 const PIPELINE_META: Record<string, { label: string; hint: string; className: string }> = {
   sdd: {
@@ -58,6 +58,8 @@ export const ArenaPage: React.FC = () => {
 
   const [runPipeline, setRunPipeline] = useState<string>('review');
   const [includeUnconfirmed, setIncludeUnconfirmed] = useState(false);
+  const [verification, setVerification] = useState<VerificationOptions>();
+  const [sampleLimit, setSampleLimit] = useState(1);
   const [useProvider, setUseProvider] = useState(false);
   const [providerForm, setProviderForm] = useState({ base_url: '', api_key: '', model: '' });
   const [running, setRunning] = useState(false);
@@ -98,9 +100,9 @@ export const ArenaPage: React.FC = () => {
 
   const confirmedCount = useMemo(() => cases.filter((c) => c.confirmed).length, [cases]);
 
-  const handleConfirm = async (id: string, confirmed: boolean) => {
+  const handleConfirm = async (id: string, confirmed: boolean, revised?: string) => {
     try {
-      const updated = await evalApi.confirmCase(view, id, confirmed);
+      const updated = await evalApi.confirmCase(view, id, confirmed, revised === undefined ? undefined : JSON.parse(revised));
       setCases((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '更新确认状态失败');
@@ -123,6 +125,8 @@ export const ArenaPage: React.FC = () => {
     try {
       const run = await evalApi.createRun(view, {
         pipeline: runPipeline,
+        verification,
+        max_cases: verification ? sampleLimit : undefined,
         include_unconfirmed: includeUnconfirmed,
         provider:
           useProvider && providerForm.base_url.trim() && providerForm.api_key.trim() && providerForm.model.trim()
@@ -380,6 +384,17 @@ export const ArenaPage: React.FC = () => {
                             <pre className="mt-1 max-h-40 overflow-auto rounded bg-slate-50 p-2 text-[10px] leading-relaxed text-slate-600 dark:bg-zinc-800 dark:text-zinc-300">
                               {c.expected_text.slice(0, 1200) || '（运行时沙盒判分）'}
                             </pre>
+                            {c.pipeline === 'review' && <details className="mt-2 text-xs text-slate-600 dark:text-zinc-300">
+                              <summary className="cursor-pointer text-indigo-600 dark:text-indigo-300">修订人工标注</summary>
+                              <form onSubmit={e => {
+                                e.preventDefault();
+                                void handleConfirm(c.id, true, String(new FormData(e.currentTarget).get('review')));
+                              }}>
+                                <textarea key={c.expected_text} aria-label="人工标注 JSON" name="review" required rows={9}
+                                  defaultValue={c.expected_text} className="mt-2 w-full rounded border bg-transparent p-2 font-mono text-xs" />
+                                <button type="submit" className="rounded bg-indigo-600 px-2 py-1 text-white">保存并确认标注</button>
+                              </form>
+                            </details>}
                           </div>
                         </div>
                       )}
@@ -405,7 +420,7 @@ export const ArenaPage: React.FC = () => {
                   <select
                     data-testid="arena-pipeline-select"
                     value={runPipeline}
-                    onChange={(e) => setRunPipeline(e.target.value)}
+                    onChange={(e) => { setRunPipeline(e.target.value); setVerification(undefined); }}
                     className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
                   >
                     {PIPELINE_KEYS.map((p) => (
@@ -419,6 +434,7 @@ export const ArenaPage: React.FC = () => {
                 <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-zinc-300">
                   <input
                     type="checkbox"
+                    disabled={!!verification}
                     checked={includeUnconfirmed}
                     onChange={(e) => setIncludeUnconfirmed(e.target.checked)}
                     className="h-3.5 w-3.5"
@@ -429,6 +445,7 @@ export const ArenaPage: React.FC = () => {
                 <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-zinc-300">
                   <input
                     type="checkbox"
+                    disabled={!!verification}
                     checked={useProvider}
                     onChange={(e) => setUseProvider(e.target.checked)}
                     className="h-3.5 w-3.5"
@@ -461,10 +478,20 @@ export const ArenaPage: React.FC = () => {
                   </div>
                 )}
 
+                {runPipeline === 'review' && !includeUnconfirmed && !useProvider && <>
+                  <VerificationSetup value={verification} onChange={setVerification} />
+                  {verification && <label className="block text-xs text-slate-600 dark:text-zinc-300">
+                    对照按创建时间倒序的已确认审查样本，主审结果同时作为 A 组和 B 组的起点
+                    <select aria-label="对照样本上限" className="ml-2 rounded border p-1 dark:bg-zinc-900" value={sampleLimit} onChange={e => setSampleLimit(+e.target.value)}>
+                      {[1, 3, 5].map(n => <option key={n} value={n}>最多 {n} 条</option>)}
+                    </select>
+                  </label>}
+                </>}
                 <button
                   type="button"
                   data-testid="arena-run-btn"
-                  disabled={running}
+                  disabled={running || (!!verification && (!verification.provider_id ||
+                    (verification.debate && !verification.workspace_folder?.trim())))}
                   onClick={() => void handleRun()}
                   className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-600 disabled:opacity-50"
                 >
@@ -615,6 +642,7 @@ export const ArenaPage: React.FC = () => {
                             <div className="min-w-0 flex-1">
                               <div className="truncate font-medium text-slate-600 dark:text-zinc-300">{res.name}</div>
                               <div className="truncate text-slate-400 dark:text-zinc-500">{res.detail}</div>
+                              {res.verification_status && <span>复核 · {res.verification_status}</span>}
                             </div>
                           </div>
                         ))}

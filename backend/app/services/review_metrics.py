@@ -39,6 +39,32 @@ def summarize(results: list[dict]) -> dict:
         "duplicate_rate": rate(counts["duplicates"], reported),
         "false_alarm_rate": rate(counts["false_alarm"], counts["clean"]),
         "verdict_accuracy": rate(counts["verdict_hit"], len(valid)),
+        "verification_accuracy": rate(counts["correct_decisions"], counts["decisions"]),
+        "decisions": counts["decisions"],
+        "duration_ms": sum(r.get("duration_ms", 0) for r in valid),
         "tokens": sum(r.get("tokens", 0) for r in valid),
         "estimated_usd": round(sum(r.get("estimated_usd", 0) for r in valid), 6),
     }
+
+
+def decisions(trace, expected):
+    """Adjudications only. Abstentions and duplicate merges are excluded."""
+    truth = {(i.file_path, i.category, i.line_number) for i in expected.issues}
+    hits = total = 0
+    for row in trace["items"]:
+        if row.get("reason") != "verified":
+            continue
+        present = (row["path"], row["category"], row["line"]) in truth
+        total += 1
+        hits += int(present == (row["decision"] == "confirmed"))
+    return {"correct_decisions": hits, "decisions": total}
+
+
+def paired(results):
+    """Each pair shares the very same initial prediction. Keep coverage explicit."""
+    if not any(r.get("paired") for r in results):
+        return None
+    rows = [r for r in results if r.get("paired") and r.get("verification_status") == "complete"
+            and r.get("confirmed") and not r.get("is_fallback") and r.get("counts")]
+    before = [{**r, **r["baseline"]} for r in rows]
+    return {"before": summarize(before), "after": summarize(rows), "excluded": len(results) - len(rows)}

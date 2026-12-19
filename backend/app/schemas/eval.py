@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.schemas.review import LLMReviewOutput, VerificationOptions
 from app.schemas.validators import reject_null_bytes
 
 EVAL_PIPELINES = ("sdd", "tests", "impl", "review")
@@ -29,6 +30,7 @@ class EvalCaseListResponse(BaseModel):
 
 
 class EvalCaseConfirmRequest(BaseModel):
+    reviewed_output: LLMReviewOutput | None = None
     confirmed: bool
 
 
@@ -41,6 +43,7 @@ class EvalProviderRequest(BaseModel):
 
 
 class EvalRunCreateRequest(BaseModel):
+    verification: VerificationOptions | None = None
     pipeline: str = Field(..., min_length=1)
     provider: EvalProviderRequest | None = None
     include_unconfirmed: bool = False
@@ -56,6 +59,7 @@ class EvalRunCreateRequest(BaseModel):
 
 
 class EvalCaseResultItem(BaseModel):
+    verification_status: str | None = None
     counts: dict[str, int] | None = None
     confirmed: bool = False
     tokens: int = 0
@@ -70,6 +74,7 @@ class EvalCaseResultItem(BaseModel):
 
 
 class EvalRunItem(BaseModel):
+    comparison: dict | None = None
     review_metrics: dict | None = None
     id: str
     pipeline: str

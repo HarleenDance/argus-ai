@@ -18,7 +18,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.services.review_metrics import measure
+from app.services.review_metrics import decisions, measure
+from app.services.verification import Verification
 from app.llm.client import ProviderOverride, llm
 from app.llm.fallback import (
     fallback_decompose_requirement,
@@ -209,6 +210,7 @@ async def _execute_case(
     *,
     owner_id: UUID,
     provider_override: ProviderOverride | None,
+    verification: dict | None = None,
 ) -> dict:
     """Re-run one golden case through the real pipeline prompt and judge it."""
     t0 = time.perf_counter()
@@ -318,6 +320,7 @@ async def _execute_case(
                     title=payload.get("title"),
                     repo_name=payload.get("repo_name"),
                     branch=payload.get("branch"),
+                    diff_truncated=bool(payload.get("diff_truncated")),
                 ),
                 response_model=LLMReviewOutput,
                 fallback_fn=lambda: fallback_review_diff(payload.get("diff", "")),
@@ -325,12 +328,30 @@ async def _execute_case(
                 temperature=0.1,
                 **common,
             )
-            passed, detail = _judge_review(llm_res.data, case)
+            expected = LLMReviewOutput.model_validate_json(case.expected_text)
+            prediction = llm_res.data
+            verification_cost = 0.0
+            verification_tokens = 0
+            checked = {}
+            if verification:
+                result.update(paired=True, baseline={
+                    "counts": measure(prediction, expected),
+                    "tokens": llm_res.total_tokens, "estimated_usd": float(llm_res.estimated_cost_usd),
+                    "duration_ms": int((time.perf_counter() - t0) * 1000),
+                })
+                job = Verification(db, owner_id, None, verification, provider_override)
+                prediction = await job.run(llm_res, payload.get("diff", ""),
+                                           truncated=bool(payload.get("diff_truncated")))
+                result["verification_status"] = job.trace["status"]
+                verification_tokens = job.trace["tokens"]
+                verification_cost = job.trace["estimated_usd"]
+                checked = decisions(job.trace, expected)
+            passed, detail = _judge_review(prediction, case)
             result.update(
-                counts=measure(llm_res.data, LLMReviewOutput.model_validate_json(case.expected_text)),
+                counts={**measure(prediction, expected), **checked},
                 confirmed=case.confirmed,
-                tokens=getattr(llm_res, "total_tokens", 0),
-                estimated_usd=float(getattr(llm_res, "estimated_cost_usd", 0)),
+                tokens=getattr(llm_res, "total_tokens", 0) + verification_tokens,
+                estimated_usd=float(getattr(llm_res, "estimated_cost_usd", 0)) + verification_cost,
             )
         result["passed"] = passed
         result["detail"] = detail[:1000]
@@ -338,7 +359,7 @@ async def _execute_case(
         result["is_fallback"] = llm_res.is_fallback
     except Exception as exc:  # pragma: no cover - per-case resilience
         logger.warning("Arena case %s failed: %s", case.id, exc)
-        result["detail"] = f"execution error: {str(exc)[:800]}"
+        result["detail"] = f"execution error: {type(exc).__name__}"
     result["duration_ms"] = max(0, int((time.perf_counter() - t0) * 1000))
     return result
 
@@ -351,6 +372,7 @@ async def run_arena(
     provider: dict | None = None,
     include_unconfirmed: bool = False,
     max_cases: int = DEFAULT_MAX_CASES,
+    verification: dict | None = None,
 ) -> EvalRun:
     """Execute the golden set of one pipeline and persist the EvalRun."""
     if pipeline not in EVAL_PIPELINES:
@@ -365,6 +387,9 @@ async def run_arena(
         )
 
     provider_override = None
+    if verification:
+        from app.llm.client import _resolve_active_provider
+        provider_override = await _resolve_active_provider(db, owner_id)
     if provider:
         provider_override = ProviderOverride(
             name="arena-custom",
@@ -379,7 +404,7 @@ async def run_arena(
     results: list[dict] = []
     for case in cases:
         results.append(
-            await _execute_case(db, case, owner_id=owner_id, provider_override=provider_override)
+            await _execute_case(db, case, owner_id=owner_id, provider_override=provider_override, verification=verification)
         )
 
     total = len(results)

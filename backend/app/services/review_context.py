@@ -30,7 +30,8 @@ async def snapshot(db, owner, folder):
     for key, source in files.items():
         path = key.removeprefix(folder + "/")
         if (not path or "\\" in path or ":" in path or any(
-            not p or p.startswith(".") for p in path.split("/")
+            not p or p.startswith(".") or p.lower() in {"secrets", "secrets.py", "secret.py", "private"}
+            for p in path.split("/")
         ) or SECRET.search(path) or SECRET.search(source) or len(source) > 100_000):
             continue
         safe[path] = source

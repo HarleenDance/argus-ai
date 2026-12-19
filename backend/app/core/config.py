@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     )
 
     APP_NAME: str = "Argus AI"
-    APP_VERSION: str = "0.33.0"
+    APP_VERSION: str = "0.34.0"
     ENVIRONMENT: str = "development"
 
     DATABASE_URL: str = "postgresql+asyncpg://argus:argus_dev_password@postgres:5432/argus"
@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     BCRYPT_ROUNDS: int = 12
 
     MAX_DIFF_CHARS: int = 60000
+    REVIEW_VERIFICATION_ENABLED: bool = True
+    REVIEW_VERIFICATION_USERS: str = ""
+    REVIEW_VERIFICATION_PARALLEL: int = Field(default=2, ge=1, le=12)
     QUALITY_PARALLEL: int = Field(default=3, ge=1, le=8)
     QUALITY_MAX_CALLS: int = Field(default=60, ge=1, le=200)
     QUALITY_MAX_USD: float = Field(default=2.0, gt=0, le=1000)

@@ -49,6 +49,32 @@ export function VerificationSetup({ value, onChange }: OptionsProps) {
         <input className={field} required maxLength={256} placeholder="例如 payment-service" value={value.workspace_folder ?? ''}
           onChange={e => onChange({...value, workspace_folder: e.target.value})} />
       </label>}
+      <details>
+        <summary className="cursor-pointer font-medium text-indigo-700 dark:text-indigo-300">每条审查的额外预算</summary>
+        <div className="mt-2 grid grid-cols-2 gap-3">
+          <label>额外调用上限
+            <select className={field} value={value.max_calls ?? 5} onChange={e => onChange({...value, max_calls: +e.target.value})}>
+              {[4, 5, 7, 8].map(n => <option key={n} value={n}>{n} 次</option>)}
+            </select>
+          </label>
+          <label>质证问题上限
+            <select className={field} disabled={!value.debate} value={value.max_issues ?? 1} onChange={e => onChange({...value, max_issues: +e.target.value})}>
+              <option value="1">1 条</option><option value="2">2 条</option>
+            </select>
+          </label>
+          <label>总时限（秒）
+            <select className={field} value={value.timeout_seconds ?? 45} onChange={e => onChange({...value, timeout_seconds: +e.target.value})}>
+              {[15, 30, 45, 90, 120].map(n => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+          <label>Token 停止阈值
+            <select className={field} value={value.max_tokens ?? 18000} onChange={e => onChange({...value, max_tokens: +e.target.value})}>
+              {[4000, 8000, 18000, 32000].map(n => <option key={n} value={n}>{n.toLocaleString()}</option>)}
+            </select>
+          </label>
+        </div>
+        <p className="mt-1">复核 1 次，每条质证最多 3 次，关联核对最多 1 次。Token 在每次返回后累加，最后一次可能超过阈值。</p>
+      </details>
       <p className="border-t border-indigo-200/70 pt-2 dark:border-indigo-500/30">
         复核会向第二模型发送处理后的 Diff，额外计费。{value.debate && '质证会把相关源码片段发给两个模型。请确认目录和授权，先移除敏感信息。'}
       </p>
@@ -57,6 +83,7 @@ export function VerificationSetup({ value, onChange }: OptionsProps) {
 }
 
 const labels: Record<string, string> = {
+  truncated: 'Diff 已截断，暂停质证', budget: '预算或条数达到上限', quota: '月配额已用尽，保留初审', disabled: '复核已关闭',
   independent: '独立复核', challenge: '提出质疑', evidence: '查找反例', decision: '判断证据', relation: '关联核对',
   complete: '复核完成', unavailable: '复核不可用，保留初审', timeout: '已超时，保留初审', fallback: '规则模式，未调用复核',
   same_model: '模型相同，未复核', changed: '目录内容已变化', mismatch: '快照与差异不符', ready: '快照已核对',
@@ -127,11 +154,27 @@ export function VerificationPanel({ trace }: { trace: VerificationTrace }) {
   </section>;
 }
 
-const metrics = {precision: '精确率', recall: '召回率', manual_rate: '待确认率', duplicate_rate: '重复率', false_alarm_rate: '无问题样本误报率', verdict_accuracy: '结论准确率'};
+const metrics = {verification_accuracy: '核验准确率', precision: '精确率', recall: '召回率', manual_rate: '待确认率', duplicate_rate: '重复率', false_alarm_rate: '无问题样本误报率', verdict_accuracy: '结论准确率'};
 
 export function ReviewMetrics({run}: {run: EvalRun}) {
   const scores = run.review_metrics;
   if (!scores) return null;
+  if (run.comparison) {
+    const {before, after, excluded} = run.comparison;
+    const pct = (x: number | null) => x == null ? '—' : (100*x).toFixed(1)+'%';
+    return <div className="my-2 rounded-lg bg-white p-3 text-xs text-slate-700 dark:bg-zinc-900 dark:text-zinc-200">
+      <p className="mb-2 font-medium">同一批样本 · {after.cases} 对有效，{excluded} 对排除</p>
+      <table className="w-full text-right tabular-nums">
+        <thead><tr><th className="text-left">指标</th><th>A 初审</th><th>B 复核后</th></tr></thead>
+        <tbody>{Object.entries(metrics).map(([k,title]) => <tr key={k} className="border-t dark:border-zinc-800">
+          <td className="py-1 text-left">{title}</td><td>{pct(before[k])}</td><td>{pct(after[k])}</td>
+        </tr>)}
+        {Object.entries({duration_ms: '合计毫秒', tokens: '合计 Token', estimated_usd: '估算美元'}).map(([k,name]) =>
+          <tr key={k}><td className="text-left">{name}</td><td>{before[k] || '—'}</td><td>{after[k] || '—'}</td></tr>)}</tbody>
+      </table>
+      <p className="mt-2 text-[11px]">已核验决策 {after.decisions} 条，待确认项不计入核验准确率。无分母或无报价显示 —。</p>
+    </div>;
+  }
   return <div className="space-y-2 py-2 text-xs text-slate-600 dark:text-zinc-300">
     <p>有效样本 {scores.cases} · 排除 {scores.excluded} · {scores.tokens} tokens</p>
     <dl className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">

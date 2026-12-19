@@ -27,6 +27,10 @@ class VerificationOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
     provider_id: UUID
     debate: bool = False
+    max_calls: int = Field(default=5, ge=1, le=8)
+    timeout_seconds: int = Field(default=45, ge=5, le=120)
+    max_issues: int = Field(default=1, ge=1, le=2)
+    max_tokens: int = Field(default=18000, ge=1000, le=80000)
     workspace_folder: str | None = Field(default=None, min_length=1, max_length=256)
 
 

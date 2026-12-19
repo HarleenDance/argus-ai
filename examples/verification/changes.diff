@@ -1,0 +1,7 @@
+diff --git a/summary.py b/summary.py
+--- a/summary.py
++++ b/summary.py
+@@ -4,2 +4,2 @@
+ def summary(orders):
+-    return average(orders) if orders else 0
++    return average(orders)

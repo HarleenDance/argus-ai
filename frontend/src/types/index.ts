@@ -160,6 +160,10 @@ export interface ManualReviewRequest {
 export interface VerificationOptions {
   provider_id: string;
   debate: boolean;
+  max_calls?: number;
+  max_issues?: number;
+  timeout_seconds?: number;
+  max_tokens?: number;
   workspace_folder?: string;
 }
 
@@ -849,6 +853,7 @@ export interface EvalCaseListResponse {
 }
 
 export interface EvalCaseResult {
+  verification_status?: string | null;
   case_id: string;
   name: string;
   passed: boolean;
@@ -859,6 +864,7 @@ export interface EvalCaseResult {
 }
 
 export interface EvalRun {
+  comparison?: {before: Record<string, number | null>; after: Record<string, number | null>; excluded: number} | null;
   review_metrics?: Record<string, number | null> | null;
   id: string;
   pipeline: EvalPipeline;
