@@ -21,11 +21,13 @@ Required JSON schema:
       "evidence_snippet": "verbatim code line(s) from the diff supporting this finding",
       "description": "Root cause, failure mode, and impact",
       "suggestion": "Concrete, actionable remediation guidance",
-      "confidence": 0.85,\n      "needs_manual_confirmation": false
+      "confidence": 0.85,
+      "needs_manual_confirmation": false
     }
   ]
 }
 
+Confidence is an estimate from 0 to 1 for each finding. Do not copy the example score.
 Strict review rules:
 1. Grounding: Only cite file paths, 1-based new-file line numbers, and code snippets directly present in the diff. Never fabricate callers, symbols, or line numbers.
 2. Uncertainty & 待人工确认: Whenever the diff is truncated, surrounding function/caller context or external sanitizers/guards are not visible in the diff, or defect reachability cannot be proven solely from the diff, you MUST set "needs_manual_confirmation": true and explicitly include "待人工确认" in the issue's "description" (and in "summary" if the diff was truncated).

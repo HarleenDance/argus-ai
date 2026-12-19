@@ -23,6 +23,7 @@ import { IssueCard } from '../components/issues/IssueCard';
 import { ZeroIssueCelebration } from '../components/issues/ZeroIssueCelebration';
 import { ManualReviewModal } from '../components/reviews/ManualReviewModal';
 import { NewReviewModal } from '../components/reviews/NewReviewModal';
+import { VerificationPanel } from '../components/reviews/VerificationPanel';
 import { ReviewConclusionCard } from '../components/reviews/ReviewConclusionCard';
 import { ReviewProcessMatrix } from '../components/reviews/ReviewProcessMatrix';
 import { useView } from '../contexts/ViewContext';
@@ -527,6 +528,8 @@ export const ReportsPage: React.FC = () => {
 
             {/* Conclusion Card or Failure Alert */}
             {activeDetail.status === 'completed' && <ReviewConclusionCard review={activeDetail} />}
+
+            {activeDetail.verification_trace && <VerificationPanel trace={activeDetail.verification_trace} />}
 
             {activeDetail.status === 'failed' && (
               <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">

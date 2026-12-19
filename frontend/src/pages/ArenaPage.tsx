@@ -14,6 +14,7 @@ import {
 import { useView } from '../contexts/ViewContext';
 import { ApiError, evalApi } from '../lib/api';
 import { formatRelativeTime } from '../lib/utils';
+import { ReviewMetrics } from '../components/reviews/VerificationPanel';
 import { EvalCase, EvalLeaderboardEntry, EvalRun, EvalStats } from '../types';
 
 const PIPELINE_META: Record<string, { label: string; hint: string; className: string }> = {
@@ -490,6 +491,7 @@ export const ArenaPage: React.FC = () => {
                     />
                   </div>
                   <div className="mt-2 space-y-1">
+                    <ReviewMetrics run={latestRun} />
                     {latestRun.results.map((r) => (
                       <div key={r.case_id} className="flex items-center gap-2 text-[10px] text-amber-800 dark:text-amber-300">
                         {r.passed ? (
@@ -602,6 +604,7 @@ export const ArenaPage: React.FC = () => {
                     </div>
                     {expandedRunId === r.id && (
                       <div className="mt-2 space-y-1">
+                        <ReviewMetrics run={r} />
                         {r.results.map((res) => (
                           <div key={res.case_id} className="flex items-start gap-2 text-[10px] text-slate-500 dark:text-zinc-400">
                             {res.passed ? (

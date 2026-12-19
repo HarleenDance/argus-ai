@@ -6,6 +6,14 @@ Self-hosted code review and delivery tracking for developers and small teams. Pa
 
 ![A local review of the built-in SQL example with one finding and zero model tokens](docs/guide-images/review.png)
 
+## Why did the reviewer withdraw a finding?
+
+The diff calls `average(orders)`. A second reviewer disagrees about the empty-list risk. With optional verification enabled, Argus looks up the function in a selected workspace folder and cites the guard in `stats.py`. You can inspect the code, the decision and the added usage.
+
+![A local demonstration with two simulated reviewers and a real workspace lookup](docs/guide-images/review-verification.png)
+
+*The screenshot uses scripted model responses and illustrative usage. Verification is opt-in. Only enable it for code you can share with both model providers.*
+
 ## Run locally
 
 Install Git, Python 3.10+ and Docker with Compose v2. From a clean checkout, run the following commands.

@@ -157,13 +157,42 @@ export interface ManualReviewRequest {
   comment?: string | null;
 }
 
+export interface VerificationOptions {
+  provider_id: string;
+  debate: boolean;
+  workspace_folder?: string;
+}
+
+export interface CodeCitation {
+  path: string;
+  line: number;
+  text: string;
+  kind: string;
+}
+
+export interface VerificationTrace {
+  status: string;
+  tokens: number;
+  estimated_usd: number;
+  context?: { status: string; files?: number; snapshot?: string; mismatched_files?: string[]; syntax_errors?: string[] };
+  steps: { stage: string; status: string; model: string; duration_ms: number; tokens?: number }[];
+  items: {
+    title: string; path: string; line?: number; decision: string; origin: string; agreement: boolean;
+    questions?: string[]; terms?: string[]; anchor?: CodeCitation; evidence?: CodeCitation[];
+    explanation?: string; response?: string; reason?: string; related?: number[]; merged_into?: number;
+    association?: string; connecting?: CodeCitation[];
+  }[];
+}
+
 export interface ReviewDetail extends ReviewSummary {
+  verification_trace?: VerificationTrace | null;
   raw_diff?: string;
   processed_diff?: string | null;
   issues: ReviewIssue[];
 }
 
 export interface CreateReviewPayload {
+  verification?: VerificationOptions;
   title?: string;
   raw_diff: string;
   repo_name?: string;
@@ -830,6 +859,7 @@ export interface EvalCaseResult {
 }
 
 export interface EvalRun {
+  review_metrics?: Record<string, number | null> | null;
   id: string;
   pipeline: EvalPipeline;
   model_used: string;

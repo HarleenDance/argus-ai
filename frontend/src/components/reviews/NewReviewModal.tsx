@@ -4,7 +4,8 @@ import { useStatus } from '../../contexts/StatusContext';
 import { useView } from '../../contexts/ViewContext';
 import { ApiError, reviewsApi } from '../../lib/api';
 import { generateIdempotencyKey } from '../../lib/utils';
-import { ReviewSummary } from '../../types';
+import { ReviewSummary, VerificationOptions } from '../../types';
+import { VerificationSetup } from './VerificationPanel';
 
 interface NewReviewModalProps {
   open: boolean;
@@ -90,6 +91,7 @@ export const NewReviewModal: React.FC<NewReviewModalProps> = ({ open, onClose, o
   const [repoName, setRepoName] = useState('acme/service-backend');
   const [branch, setBranch] = useState('main');
   const [idempotencyKey, setIdempotencyKey] = useState(() => generateIdempotencyKey());
+  const [verification, setVerification] = useState<VerificationOptions>();
   const [rawDiff, setRawDiff] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -99,6 +101,7 @@ export const NewReviewModal: React.FC<NewReviewModalProps> = ({ open, onClose, o
 
   useEffect(() => {
     if (open) {
+      setVerification(undefined);
       setError(null);
       if (rawDiffRef.current === '') {
         setIdempotencyKey(generateIdempotencyKey());
@@ -141,6 +144,7 @@ export const NewReviewModal: React.FC<NewReviewModalProps> = ({ open, onClose, o
         branch: branch.trim() || undefined,
         idempotency_key: idempotencyKey.trim() || undefined,
         raw_diff: rawDiff,
+        verification,
       });
 
       if (created.deduplicated) {
@@ -340,6 +344,8 @@ export const NewReviewModal: React.FC<NewReviewModalProps> = ({ open, onClose, o
               </div>
             )}
           </div>
+
+          <VerificationSetup value={verification} onChange={setVerification} />
 
           <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 pt-4 dark:border-zinc-800">
             <button

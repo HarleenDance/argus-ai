@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.32.0';
+export const CURRENT_VERSION = 'v0.33.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.33.0',
+    title: '在报告里查看质证时间线和代码引用',
+    date: '2026-12-19',
+    isMajor: false,
+    isLive: true,
+    summary: '新建审查可选第二模型和质证目录。报告可逐项查看质疑、证据、判断、额外耗时与估算费用，点击关联编号跳转。',
+    items: [{ type: 'feat', text: '竞技场展开运行记录可查看质量指标。没有模型价格时不把空估值当作实际免费。', pr: 'review' }],
+  },
   {
     version: 'v0.32.0',
     title: '用代码证据区分重复和关联问题',
