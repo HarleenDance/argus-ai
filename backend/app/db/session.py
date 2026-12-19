@@ -173,6 +173,8 @@ def _add_missing_review_columns(conn: Connection) -> None:
         conn,
         "reviews",
         [
+            ("verification_options", "JSON" if dialect == "sqlite" else "JSONB"),
+            ("verification_trace", "JSON" if dialect == "sqlite" else "JSONB"),
             ("manual_review_status", "VARCHAR(16)"),
             ("manual_review_comment", "TEXT"),
             (

@@ -159,7 +159,13 @@ async def create_review(
             else "Manual Diff Review"
         )
 
+    options = None
+    if payload.verification:
+        from app.services.verification import prepare_options
+        options = await prepare_options(db, owner_id, payload.verification)
+
     review = Review(
+        verification_options=options,
         owner_id=owner_id,
         title=clean_title[:255],
         source="manual",
@@ -324,6 +330,7 @@ async def get_review_detail(
         **summary_data.model_dump(),
         raw_diff=review.raw_diff,
         processed_diff=review.processed_diff,
+        verification_trace=review.verification_trace,
         issues=issue_items,
     )
 
@@ -384,6 +391,7 @@ async def rerun_review(
     await db.execute(delete(ReviewIssue).where(ReviewIssue.review_id == review_id))
     review.status = "pending"
     review.verdict = None
+    review.verification_trace = None
     review.score = None
     review.summary = None
     review.error_message = None
@@ -484,6 +492,7 @@ async def manual_review(
         **summary_data.model_dump(),
         raw_diff=review.raw_diff,
         processed_diff=review.processed_diff,
+        verification_trace=review.verification_trace,
         issues=issue_items,
     )
 

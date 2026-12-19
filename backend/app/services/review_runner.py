@@ -26,6 +26,7 @@ from app.services import eval_service
 from app.services.diff_processor import process_diff
 from app.services.notification_service import add_notification, notification_type_for_issues
 from app.services.review_events import review_event_bus
+from app.services.verification import Verification
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +86,7 @@ async def run_review_task(
             review_repo = review.repo_name
             review_branch = review.branch
             review_pr_number = review.pr_number
+            options = review.verification_options
 
             review.status = "parsing"
             await session.commit()
@@ -188,6 +190,14 @@ async def run_review_task(
                 fallback_on_error=False,
             )
 
+        verification = None
+        review_output = llm_res.data
+        if options and review_owner_id:
+            async with factory() as v_session:
+                verification = Verification(v_session, review_owner_id, review_id, options,
+                                            provider_override if not llm_res.is_fallback else None)
+                review_output = await verification.run(llm_res, diff_res.processed_diff)
+
         # Step 3: persisting
         async with factory() as session:
             res = await session.execute(select(Review).where(Review.id == review_id))
@@ -206,7 +216,6 @@ async def run_review_task(
             message="Persisting findings and telemetry...",
         )
 
-        review_output = llm_res.data
         issue_rows: list[ReviewIssue] = []
         for item in review_output.issues:
             issue_rows.append(
@@ -284,6 +293,10 @@ async def run_review_task(
             review.summary = review_output.summary
             review.total_tokens = llm_res.total_tokens
             review.estimated_cost_usd = llm_res.estimated_cost_usd
+            if verification:
+                review.verification_trace = verification.trace
+                review.total_tokens += verification.trace["tokens"]
+                review.estimated_cost_usd += verification.cost
             review.duration_ms = duration_ms
             review.model_used = llm_res.model[:128]
             review.is_fallback = llm_res.is_fallback

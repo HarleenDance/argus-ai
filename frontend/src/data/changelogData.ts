@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.28.0';
+export const CURRENT_VERSION = 'v0.29.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.29.0',
+    title: '为单次审查选择独立的第二模型',
+    date: '2026-12-19',
+    isMajor: false,
+    isLive: true,
+    summary: '仅向本人指定的不同模型发送预处理后的差异。任一方独有的问题保留并标记待确认，复核超时保留主审报告。',
+    items: [{ type: 'feat', text: '默认关闭。启动时为 reviews 增加两个可空 JSON 字段，旧数据无需重写。复核会额外消耗模型额度。', pr: 'review' }],
+  },
   {
     version: 'v0.28.0',
     title: '用人工确认的样本衡量审查质量',

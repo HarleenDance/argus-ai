@@ -184,6 +184,10 @@ async def _resolve_active_provider(
         return None
     if row is None or not row.model.strip() or not row.base_url.strip():
         return None
+    return provider_from_row(row)
+
+
+def provider_from_row(row: LLMProvider) -> ProviderOverride:
     return ProviderOverride(
         name=row.name,
         base_url=row.base_url.strip(),

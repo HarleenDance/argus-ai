@@ -21,10 +21,18 @@ VerdictType = Literal["approve", "comment", "request_changes"]
 ManualReviewStatusType = Literal["approved", "rejected"]
 
 
+class VerificationOptions(BaseModel):
+    """Opt in per submission. Credentials always stay in the provider table."""
+
+    model_config = ConfigDict(extra="forbid")
+    provider_id: UUID
+
+
 class ReviewCreateRequest(BaseModel):
     """Payload for creating a manual diff review."""
 
     title: str | None = Field(default=None, max_length=255)
+    verification: VerificationOptions | None = None
     raw_diff: str = Field(..., min_length=1)
     repo_name: str | None = Field(default=None, max_length=255)
     branch: str | None = Field(default=None, max_length=255)
@@ -102,6 +110,7 @@ class ReviewSummary(BaseModel):
 class ReviewDetail(ReviewSummary):
     """Full review detail including diffs and detected issues."""
 
+    verification_trace: dict | None = None
     raw_diff: str
     processed_diff: str | None = None
     issues: list[IssueItem] = Field(default_factory=list)
@@ -159,6 +168,7 @@ class LLMReviewIssueOutput(BaseModel):
     category: CategoryType
     file_path: str
     line_number: int | None = None
+    confidence: float | None = Field(default=None, ge=0, le=1)
     evidence_snippet: str = ""
     description: str = ""
     suggestion: str = ""
