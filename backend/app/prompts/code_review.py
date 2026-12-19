@@ -21,7 +21,7 @@ Required JSON schema:
       "evidence_snippet": "verbatim code line(s) from the diff supporting this finding",
       "description": "Root cause, failure mode, and impact",
       "suggestion": "Concrete, actionable remediation guidance",
-      "needs_manual_confirmation": false
+      "confidence": 0.85,\n      "needs_manual_confirmation": false
     }
   ]
 }

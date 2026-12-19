@@ -14,6 +14,7 @@ from app.llm.client import ProviderOverride, llm, provider_from_row
 from app.models.llm_provider import LLMProvider
 from app.prompts.code_review import build_code_review_messages
 from app.schemas.review import LLMReviewOutput, VerificationOptions
+from app.services import debate
 from app.services.review_metrics import location
 from app.services.review_context import Context, snapshot
 
@@ -28,6 +29,8 @@ async def verifier(db, owner, key):
 
 
 async def prepare_options(db, owner, options: VerificationOptions) -> dict:
+    if options.debate and not options.workspace_folder:
+        raise HTTPException(422, "单轮质证需要指定工作区目录")
     secondary = await verifier(db, owner, options.provider_id)
     primary = await db.scalar(select(LLMProvider.model).where(
         LLMProvider.owner_id == owner, LLMProvider.is_active.is_(True),
@@ -135,10 +138,17 @@ class Verification:
                     for item, row in zip(output.issues, self.trace["items"]):
                         row["anchor"] = context.anchor(item)
                 self.trace.update(status="complete", verdicts=[first.data.verdict, second.verdict])
+                if self.options.get("debate"):
+                    selected = debate.candidates(output, self.trace["items"])
+                    for item, row in selected[:1]:
+                        await debate.one_round(self, context, item, row)
+                    if selected:
+                        debate.finalize(output, self.trace["items"])
                 return output
         except TimeoutError:
             self.trace["status"] = "timeout"
         except Exception:
             # Never put raw provider errors or request bodies in reports.
             self.trace["status"] = "unavailable"
+        self.trace["items"] = []
         return first.data

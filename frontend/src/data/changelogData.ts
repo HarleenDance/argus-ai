@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.30.0';
+export const CURRENT_VERSION = 'v0.31.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.31.0',
+    title: '对高风险争议执行一轮质疑、举证与决策',
+    date: '2026-12-19',
+    isMajor: false,
+    isLive: true,
+    summary: '优先复查严重问题，使用受约束的结构化响应和本地证据编号。没有新证据立即停，业务规则不明时保留人工确认。',
+    items: [{ type: 'feat', text: '单轮最多增加三次质证调用，默认不开启。启用后会向主审和复核模型发送相关代码片段。', pr: 'review' }],
+  },
   {
     version: 'v0.30.0',
     title: '在指定工作区检索函数与调用位置',
