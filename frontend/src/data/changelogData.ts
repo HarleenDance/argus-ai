@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.31.0';
+export const CURRENT_VERSION = 'v0.32.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.32.0',
+    title: '用代码证据区分重复和关联问题',
+    date: '2026-12-19',
+    isMajor: false,
+    isLive: true,
+    summary: '只自动合并位置、风险与描述等相同且锚点核验通过的重复项。对一组可能相关的问题查找调用证据，保留不同影响。',
+    items: [{ type: 'feat', text: '模型建议合并但位置或影响不同的条目只做关联。没有证据时保持独立，最多追加一次关联判断。', pr: 'review' }],
+  },
   {
     version: 'v0.31.0',
     title: '对高风险争议执行一轮质疑、举证与决策',

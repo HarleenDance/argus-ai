@@ -83,6 +83,9 @@ class Verification:
         self.trace = {"status": "pending", "steps": [], "items": [], "tokens": 0, "estimated_usd": 0}
         self.cost = Decimal(0)
 
+    def can_ask(self):
+        return len(self.trace["steps"]) < 5
+
     async def ask(self, stage, messages, schema, provider):
         started = time.monotonic()
         step = {"stage": stage, "model": provider.model if provider else settings.LLM_MODEL,
@@ -142,7 +145,8 @@ class Verification:
                     selected = debate.candidates(output, self.trace["items"])
                     for item, row in selected[:1]:
                         await debate.one_round(self, context, item, row)
-                    if selected:
+                    await debate.associate(self, context, output, self.trace["items"])
+                    if selected or any(r["decision"] == "merged" for r in self.trace["items"]):
                         debate.finalize(output, self.trace["items"])
                 return output
         except TimeoutError:

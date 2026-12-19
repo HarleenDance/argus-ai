@@ -113,3 +113,71 @@ def finalize(output, rows):
         output.verdict, output.score = "approve", max(90, output.score)
     output.summary = f"复核后保留 {len(kept)} 项，待人工确认 {pending} 项，撤回或合并 {removed} 项。"
     return output
+
+
+class Relation(Answer):
+    action: Literal["merge", "link", "separate"]
+    citations: list[int] = Field(max_length=5)
+    reason: str = Field(min_length=1, max_length=400)
+
+
+def identical(a, b):
+    # No fuzzy suppression. Distinct descriptions or impact keep separate issues.
+    return (a.file_path == b.file_path and a.line_number == b.line_number
+            and a.severity == b.severity and a.category == b.category
+            and a.title.strip() == b.title.strip() and a.description.strip() == b.description.strip()
+            and a.suggestion.strip() == b.suggestion.strip()
+            and a.evidence_snippet.strip() == b.evidence_snippet.strip())
+
+
+def mark_related(rows, x, y):
+    for left, right in ((x, y), (y, x)):
+        rows[left].setdefault("related", []).append(right)
+
+
+async def associate(job, context, output, rows):
+    """Merge exact duplicates. One ambiguous pair gets a bounded association check."""
+    if context is None:
+        return
+    pair = None
+    seen = {}
+    keys = {}
+    for j, (item, row) in enumerate(zip(output.issues, rows)):
+        if row["decision"] == "withdrawn" or not row.get("anchor"):
+            continue
+        site = (item.file_path, item.line_number, item.category)
+        key = (*site, item.title.strip(), item.description.strip(), item.suggestion.strip(),
+               item.severity, item.evidence_snippet.strip())
+        if key in seen and identical(output.issues[seen[key]], item):
+            i = seen[key]
+            if item.needs_manual_confirmation:
+                manual(output.issues[i], rows[i], "duplicate_pending")
+            row.update(decision="merged", merged_into=i, reason="exact_match")
+            continue
+        seen[key] = j
+        words = set(WORD.findall(row["anchor"]["text"])) - {"return", "self", "true", "false", "None"}
+        for word in sorted(words):
+            group = (item.category, word)
+            if pair is None and group in keys:
+                pair = (keys[group], j, word)
+            keys.setdefault(group, j)
+    if not pair or not job.can_ask():
+        return
+    i, j, word = pair
+    refs = [rows[i]["anchor"], rows[j]["anchor"], *context.search([word], limit=8)]
+    data = {"issues": [output.issues[n].title[:250] for n in (i, j)],
+            "sources": dict(enumerate(refs, 1))}
+    answer = await job.ask("relation", messages(
+        "Compare sources 1 and 2 using the supplied call sites. Same cause and impact: merge. "
+        "Same cause with different impacts: link. Otherwise separate. Cite both anchors "
+        "and the connecting code by numeric ID.", data, Relation
+    ), Relation, job.peer)
+    cites = set(answer.citations)
+    if not ({1, 2} <= cites <= set(range(1, len(refs) + 1))):
+        return
+    # Different locations or consequences always remain visible, even if a model says merge.
+    if answer.action != "separate" and (len(cites) >= 3 or refs[0] == refs[1]):
+        mark_related(rows, i, j)
+        for index in (i, j):
+            rows[index]["association"] = answer.reason
+            rows[index]["connecting"] = [refs[n - 1] for n in sorted(cites) if n > 2]

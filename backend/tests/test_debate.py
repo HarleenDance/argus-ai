@@ -53,3 +53,40 @@ async def test_no_new_code_stops_after_challenge():
     assert len(d.candidates(out, rows)) == 1
     item.severity = "low"
     assert not d.candidates(out, rows)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("action,cites,link", [
+    ("merge", [1, 2, 3], True), ("link", [1, 2, 3], True),
+    ("separate", [1, 2], False), ("link", [1, 2, 90], False),
+])
+async def test_distinct_impact_never_removed(action, cites, link):
+    ctx = Context(FILES, DIFF)
+    output, rows = v.reconcile(report(2, 2, 2), report(2, 2, 2))
+    output.issues[2].description = "separate impact"
+    for i, row in zip(output.issues, rows):
+        row["anchor"] = ctx.anchor(i)
+
+    async def ask(stage, *args):
+        assert stage == "relation"
+        return d.Relation(action=action, citations=cites, reason="context")
+
+    await d.associate(SimpleNamespace(ask=ask, can_ask=lambda: True, peer=1), ctx, output, rows)
+    d.finalize(output, rows)
+    assert len(output.issues) == 2 and rows[1]["merged_into"] == 0
+    assert bool(rows[2].get("related")) == link
+
+
+@pytest.mark.asyncio
+async def test_cross_file_link_retains_both():
+    ctx = Context(FILES, DIFF)
+    output, rows = v.reconcile(report(2, 4), report())
+    output.issues[1].file_path = "b.py"
+    rows[0]["anchor"] = ctx.anchor(output.issues[0])
+    rows[1]["anchor"] = ctx.cite("b.py", 1, "change")
+
+    async def ask(*args):
+        return d.Relation(action="merge", citations=[1, 2, 3], reason="connected")
+    await d.associate(SimpleNamespace(ask=ask, can_ask=lambda: True, peer=1), ctx, output, rows)
+    assert rows[0]["related"] == [1] and rows[1]["related"] == [0]
+    assert len(output.issues) == 2
