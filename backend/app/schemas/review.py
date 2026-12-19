@@ -26,6 +26,7 @@ class VerificationOptions(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     provider_id: UUID
+    workspace_folder: str | None = Field(default=None, min_length=1, max_length=256)
 
 
 class ReviewCreateRequest(BaseModel):

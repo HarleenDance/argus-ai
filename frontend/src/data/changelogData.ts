@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.29.0';
+export const CURRENT_VERSION = 'v0.30.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.30.0',
+    title: '在指定工作区检索函数与调用位置',
+    date: '2026-12-19',
+    isMajor: false,
+    isLive: true,
+    summary: '对所选目录建立只读快照，用 Python AST 找定义和调用点，用文本检索其他语言。核对改动行和上下文后才接受锚点。',
+    items: [{ type: 'feat', text: '仅读取本人的虚拟工作区，过滤常见敏感内容。快照校验无法证明目录与远程提交完全一致。', pr: 'review' }],
+  },
   {
     version: 'v0.29.0',
     title: '为单次审查选择独立的第二模型',

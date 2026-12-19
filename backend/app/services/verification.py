@@ -15,6 +15,7 @@ from app.models.llm_provider import LLMProvider
 from app.prompts.code_review import build_code_review_messages
 from app.schemas.review import LLMReviewOutput, VerificationOptions
 from app.services.review_metrics import location
+from app.services.review_context import Context, snapshot
 
 
 async def verifier(db, owner, key):
@@ -33,7 +34,10 @@ async def prepare_options(db, owner, options: VerificationOptions) -> dict:
     ))
     if secondary.model.casefold() == (primary or settings.LLM_MODEL).strip().casefold():
         raise HTTPException(422, "复核模型名称必须不同于主审模型")
-    return options.model_dump(mode="json")
+    result = options.model_dump(mode="json")
+    if options.workspace_folder:
+        _, result["snapshot"] = await snapshot(db, owner, options.workspace_folder)
+    return result
 
 
 def reconcile(original: LLMReviewOutput, independent: LLMReviewOutput) -> tuple[LLMReviewOutput, list]:
@@ -97,6 +101,22 @@ class Verification:
         finally:
             step["duration_ms"] = int((time.monotonic() - started) * 1000)
 
+    async def load_context(self, diff):
+        folder = self.options.get("workspace_folder")
+        if not folder:
+            return None
+        files, digest = await snapshot(self.db, self.owner, folder)
+        if digest != self.options.get("snapshot"):
+            self.trace["context"] = {"status": "changed"}
+            return None
+        context = await asyncio.to_thread(Context, files, diff)
+        self.trace["context"] = {
+            "status": "mismatch" if context.warnings else "ready", "snapshot": digest,
+            "files": len(files), "changed_lines": len(context.changed),
+            "syntax_errors": context.parse_errors[:10], "mismatched_files": context.warnings[:10],
+        }
+        return context
+
     async def run(self, first, diff):
         if first.is_fallback:
             self.trace["status"] = "fallback"
@@ -110,6 +130,10 @@ class Verification:
                 second = await self.ask("independent", build_code_review_messages(diff),
                                         LLMReviewOutput, self.peer)
                 output, self.trace["items"] = reconcile(first.data, second)
+                context = await self.load_context(diff)
+                if context:
+                    for item, row in zip(output.issues, self.trace["items"]):
+                        row["anchor"] = context.anchor(item)
                 self.trace.update(status="complete", verdicts=[first.data.verdict, second.verdict])
                 return output
         except TimeoutError:
