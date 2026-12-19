@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import ViewScope, resolve_view_scope
 from app.db.session import get_db
+from app.services.review_metrics import summarize
 from app.models.eval import EvalCase, EvalRun
 from app.schemas.eval import (
     EVAL_PIPELINES,
@@ -48,6 +49,7 @@ def _case_to_item(case: EvalCase) -> EvalCaseItem:
 
 def _run_to_item(run: EvalRun) -> EvalRunItem:
     return EvalRunItem(
+        review_metrics=summarize(run.results or []) if run.pipeline == "review" else None,
         id=str(run.id),
         pipeline=run.pipeline,
         model_used=run.model_used,

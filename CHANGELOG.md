@@ -2,6 +2,12 @@
 
 [首页](README.md) · [GitHub 发布页](https://github.com/HarleenDance/argus-ai/releases) · [提交规范](CONTRIBUTING.md)
 
+## v0.28.0 · 用人工确认的样本衡量审查质量
+
+2026-12-19 · 模型竞技场按文件、类别和行号逐条匹配，增加精确率、召回率、人工确认率、重复率、干净样本误报率与结论准确率。
+
+统计只计入有标注且未降级的有效样本，分母为空时不显示分数。历史运行需重新评测。
+
 ## v0.27.0 · 项目协作与交付验收
 
 2026-12-18 · [完整源码](https://github.com/HarleenDance/argus-ai/tree/v0.27.0) · [团队接入与验收](docs/team-integrations.md)

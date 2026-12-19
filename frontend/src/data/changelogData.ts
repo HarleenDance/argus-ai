@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.27.0';
+export const CURRENT_VERSION = 'v0.28.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.28.0',
+    title: '用人工确认的样本衡量审查质量',
+    date: '2026-12-19',
+    isMajor: false,
+    isLive: true,
+    summary: '模型竞技场按文件、类别和行号逐条匹配，增加精确率、召回率、人工确认率、重复率、干净样本误报率与结论准确率。',
+    items: [{ type: 'feat', text: '统计只计入有标注且未降级的有效样本，分母为空时不显示分数。历史运行需重新评测。', pr: 'review' }],
+  },
   {
     version: 'v0.27.0',
     title: '项目空间、双人验收与 GitHub Actions 联动',

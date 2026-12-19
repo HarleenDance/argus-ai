@@ -18,6 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.services.review_metrics import measure
 from app.llm.client import ProviderOverride, llm
 from app.llm.fallback import (
     fallback_decompose_requirement,
@@ -325,6 +326,12 @@ async def _execute_case(
                 **common,
             )
             passed, detail = _judge_review(llm_res.data, case)
+            result.update(
+                counts=measure(llm_res.data, LLMReviewOutput.model_validate_json(case.expected_text)),
+                confirmed=case.confirmed,
+                tokens=getattr(llm_res, "total_tokens", 0),
+                estimated_usd=float(getattr(llm_res, "estimated_cost_usd", 0)),
+            )
         result["passed"] = passed
         result["detail"] = detail[:1000]
         result["model"] = (llm_res.model or "")[:128]

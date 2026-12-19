@@ -56,6 +56,10 @@ class EvalRunCreateRequest(BaseModel):
 
 
 class EvalCaseResultItem(BaseModel):
+    counts: dict[str, int] | None = None
+    confirmed: bool = False
+    tokens: int = 0
+    estimated_usd: float = 0
     case_id: str
     name: str
     passed: bool
@@ -66,6 +70,7 @@ class EvalCaseResultItem(BaseModel):
 
 
 class EvalRunItem(BaseModel):
+    review_metrics: dict | None = None
     id: str
     pipeline: str
     model_used: str
