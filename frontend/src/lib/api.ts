@@ -477,6 +477,11 @@ export const reviewsApi = {
     });
   },
 
+  setMissedIssue(view: ViewMode, id: string, missed: boolean): Promise<{missed_issue_at: string | null}> {
+    const url = buildUrl('/api/reviews/' + encodeURIComponent(id) + '/missed-issue', { view });
+    return request(url, { method: 'PUT', viewAttempt: view, body: JSON.stringify({ missed }) });
+  },
+
   get(view: ViewMode, id: string): Promise<ReviewDetail> {
     const url = buildUrl(`/api/reviews/${encodeURIComponent(id)}`, { view });
     return request<ReviewDetail>(url, { viewAttempt: view });

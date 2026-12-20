@@ -6,6 +6,10 @@ Self-hosted code review and delivery tracking for developers and small teams. Pa
 
 ![A local review of the built-in SQL example with one finding and zero model tokens](docs/guide-images/review.png)
 
+## What if both reviewers missed the same issue?
+
+With no findings to compare, agreement is undefined. Opt into evidence review to sample reports with no detected disagreement, including empty reports. The default sample rate is 10%. Confirmed misses tighten checks for the same account and repository for 30 days. [Download the interactive walkthrough in Chinese](https://github.com/HarleenDance/argus-ai/releases/download/v0.35.0/Argus-AI-Consensus-0.35.0.html).
+
 ## Why did the reviewer withdraw a finding?
 
 The diff calls `average(orders)`. A second reviewer disagrees about the empty-list risk. With optional verification enabled, Argus looks up the function in a selected workspace folder and cites the guard in `stats.py`. You can inspect the code, the decision and the added usage.

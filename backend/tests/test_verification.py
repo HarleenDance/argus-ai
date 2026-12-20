@@ -48,7 +48,9 @@ async def test_independent_failure_and_success(monkeypatch):
         raise TimeoutError("no leak")
     monkeypatch.setattr(v.llm, "chat_structured", fail)
     session = v.Verification(None, uuid4(), uuid4(), {"provider_id": "id"}, None)
-    assert await session.run(first, "diff") == first.data
+    failed = await session.run(first, "diff")
+    assert failed.verdict == "comment" and "待人工确认" in failed.summary
+    assert first.data.verdict == "approve" and session.trace["primary_verdict"] == "approve"
     assert session.trace["status"] == "timeout" and "no leak" not in str(session.trace)
 
 

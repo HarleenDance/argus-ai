@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowDownRight, GitCompareArrows, ScanSearch, Timer } from 'lucide-react';
-import { llmProvidersApi } from '../../lib/api';
-import type { CodeCitation, EvalRun, LLMProvider, VerificationOptions, VerificationTrace } from '../../types';
+import { llmProvidersApi, reviewsApi } from '../../lib/api';
+import type { ConsensusAudit, ReviewDetail, CodeCitation, EvalRun, LLMProvider, VerificationOptions, VerificationTrace } from '../../types';
 
 type OptionsProps = {
   value?: VerificationOptions;
@@ -43,12 +43,21 @@ export function VerificationSetup({ value, onChange }: OptionsProps) {
       {message && <p role="status">{message}</p>}
       <label className="flex cursor-pointer items-center gap-2">
         <input type="checkbox" checked={value.debate} onChange={e => onChange({...value, debate: e.target.checked, workspace_folder: undefined})}/>
-        对高风险疑点进行单轮质证，检查重复与关联
+        开启质证与抽检，优先核查高风险疑点
       </label>
       {value.debate && <label className="block">本人工作区目录 · 目录内的路径需与 Diff 一致
         <input className={field} required maxLength={256} placeholder="例如 payment-service" value={value.workspace_folder ?? ''}
           onChange={e => onChange({...value, workspace_folder: e.target.value})} />
       </label>}
+      {value.debate && <div className="rounded-lg border border-indigo-200/70 p-2.5 dark:border-indigo-600/40">
+        <label className="block font-medium">未检出争议时的抽检比例
+          <select className={field} value={value.sample_percent ?? 10}
+            onChange={e => onChange({...value, sample_percent: +e.target.value})}>
+            {[0, 5, 10, 20, 30, 50, 100].map(n => <option key={n} value={n}>{n ? n + '%' : '关闭随机抽检'}</option>)}
+          </select>
+        </label>
+        <p className="mt-1.5">两边都没报问题也能抽中。本人在该仓库近 30 天确认过漏报时，非零比例至少为 30%。</p>
+      </div>}
       <details>
         <summary className="cursor-pointer font-medium text-indigo-700 dark:text-indigo-300">每条审查的额外预算</summary>
         <div className="mt-2 grid grid-cols-2 gap-3">
@@ -73,7 +82,7 @@ export function VerificationSetup({ value, onChange }: OptionsProps) {
             </select>
           </label>
         </div>
-        <p className="mt-1">复核 1 次，每条质证最多 3 次，关联核对最多 1 次。Token 在每次返回后累加，最后一次可能超过阈值。</p>
+        <p className="mt-1">独立复核 1 次，抽中后增加 1 次排查。每轮质证最多 3 次，证据不足且预算够时可重查 1 轮。关联核对最多 1 次。最后一次可能超出 Token 阈值。</p>
       </details>
       <p className="border-t border-indigo-200/70 pt-2 dark:border-indigo-500/30">
         复核会向第二模型发送处理后的 Diff，额外计费。{value.debate && '质证会把相关源码片段发给两个模型。请确认目录和授权，先移除敏感信息。'}
@@ -83,6 +92,11 @@ export function VerificationSetup({ value, onChange }: OptionsProps) {
 }
 
 const labels: Record<string, string> = {
+  disagreement: '两次报告不一致', probe: '抽检', incomplete: '未完成，待人工确认', uncertain: '置信度待核实', limit: '已达重试上限',
+  disputed: '检出疑点', sampled: '未检出争议 · 抽检', recorded: '未检出争议 · 留痕直通',
+  no_lead: '抽检未发现新线索', lead: '抽检发现线索', no_anchor: '无法定位新增行',
+  verdict: '报告结论不同', snapshot: '快照无法核对', missing_findings: '结论缺乏具体问题',
+  approve: '通过建议', request_changes: '建议修改', comment: '建议复查',
   truncated: 'Diff 已截断，暂停质证', budget: '预算或条数达到上限', quota: '月配额已用尽，保留初审', disabled: '复核已关闭',
   independent: '独立复核', challenge: '提出质疑', evidence: '查找反例', decision: '判断证据', relation: '关联核对',
   complete: '复核完成', unavailable: '复核不可用，保留初审', timeout: '已超时，保留初审', fallback: '规则模式，未调用复核',
@@ -107,6 +121,60 @@ function jump(n: number) {
   if (el) { el.open = true; el.scrollIntoView({block: 'center'}); el.focus(); }
 }
 
+function AuditSummary({audit: a}: {audit: ConsensusAudit}) {
+  return <article data-testid="consensus-audit" className="space-y-3 rounded-lg border border-indigo-100 bg-indigo-50/40 p-3 dark:border-indigo-500/30 dark:bg-indigo-500/5">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <strong className="text-sm text-indigo-800 dark:text-indigo-300">{label(a.route)}</strong>
+      <span className="font-mono">{a.agreement == null ? '双方均未报告问题 · 一致度不适用' :
+        '问题一致度 ' + a.agreed + '/' + a.total + ' · ' + (a.agreement*100).toFixed(1) + '%'}</span>
+    </div>
+    <div className="grid gap-2 sm:grid-cols-2">{a.models.map((m,i) =>
+      <div key={i} className="min-w-0 rounded-md bg-white px-3 py-2 shadow-sm dark:bg-zinc-800">
+        <span className="mr-2 text-slate-500 dark:text-zinc-400">{i ? '独立复核' : '初审'}</span>
+        <b className="break-all">{m}</b> · {label(a.verdicts[i])}
+      </div>)}</div>
+    <div className="flex flex-wrap gap-x-4 gap-y-1">
+      <span>置信度门槛 {a.confidence_floor}</span>
+      <span>抽检比例 {a.sample_percent}%</span>
+      {a.draw != null && <span>抽签值 {a.draw} / 0–99 · {a.sampled ? '命中' : '未命中'}</span>}
+      {a.feedback_active && <b>近期漏报已收紧门槛</b>}
+      {a.needs_manual && <b className="text-amber-700 dark:text-amber-300">待人工确认</b>}
+    </div>
+    {!!a.flags.length && <p>{a.flags.map(label).join(' · ')}</p>}
+    {a.probe && <p><b>{a.probe === 'unavailable' ? '无法抽检' : label(a.probe)}</b>　{a.observation}</p>}
+    {a.checked?.map((r,i) => <Source key={i} citation={r}/>)}
+    <p className="break-words text-[11px] text-slate-500 dark:text-zinc-400">
+      <span className="font-mono" title={a.diff_sha256}>Diff {a.diff_sha256.slice(0,12)}</span> · 一致度反映问题匹配情况。两次审查仍可能漏掉同一个问题。
+    </p>
+  </article>;
+}
+
+export function MissedIssueControl({review, reload}: {review: ReviewDetail; reload: () => Promise<void>}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const known = !!review.missed_issue_at;
+  const save = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await reviewsApi.setMissedIssue('user', review.id, !known);
+      await reload();
+    } catch {
+      setError('未能保存反馈，请刷新报告后重试。');
+    } finally { setBusy(false); }
+  };
+  return <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 text-xs leading-5 text-slate-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
+    <div className="min-w-0 flex-1 basis-60">
+      <h3 className="font-semibold text-slate-900 dark:text-zinc-100">{known ? '已登记本次漏报' : '后续发现遗漏的问题？'}</h3>
+      <p className="break-words">登记后 30 天内，仅本人对 {review.repo_name} 的新复核提高置信度门槛，已开启的随机抽检比例至少为 30%。</p>
+      {error && <span role="alert">{error}</span>}
+    </div>
+    <button type="button" disabled={busy} onClick={save} className="rounded-lg border border-indigo-200 px-3 py-1.5 font-medium text-indigo-700 hover:bg-indigo-50 dark:border-indigo-700 dark:text-indigo-300 dark:hover:bg-indigo-500/10">
+      {known ? '撤销本次漏报反馈' : '确认本次有漏报'}
+    </button>
+  </section>;
+}
+
 export function VerificationPanel({ trace }: { trace: VerificationTrace }) {
   const ms = trace.steps.reduce((sum, s) => sum + s.duration_ms, 0);
   return <section data-testid="verification-panel" className="min-w-0 space-y-4 rounded-xl border border-slate-200 bg-white p-4 text-xs leading-5 text-slate-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
@@ -119,7 +187,9 @@ export function VerificationPanel({ trace }: { trace: VerificationTrace }) {
         <Timer size={13} /> {(ms/1000).toFixed(2)}s · {trace.tokens.toLocaleString()} tokens · {trace.estimated_usd ? '$' + trace.estimated_usd.toFixed(6) : '无费用估值'}
       </div>
     </div>
-    <ol className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+    {trace.audit && <AuditSummary audit={trace.audit}/>}
+    {!trace.audit && trace.status !== 'complete' && <p>独立复核未完成，无法计算一致度。</p>}
+    <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
       {trace.steps.map((s,i) => <li key={i} className="min-w-0 flex-1 rounded-lg bg-slate-50 p-2.5 dark:bg-zinc-800">
         <div className="font-medium text-slate-900 dark:text-zinc-100"><span className="mr-1 font-mono text-indigo-500">0{i+1}</span>{label(s.stage)}</div>
         <div className="truncate" title={s.model}>{s.model}</div>
@@ -133,10 +203,19 @@ export function VerificationPanel({ trace }: { trace: VerificationTrace }) {
         className="rounded-lg border border-slate-200 px-3 dark:border-zinc-700">
       <summary className="cursor-pointer break-words py-2 font-medium text-slate-900 dark:text-zinc-100">
         <span className="mr-2 text-indigo-600 dark:text-indigo-300">#{i+1} {label(r.decision)}</span>{r.title}
-        <span className="ml-2 font-normal text-slate-500 dark:text-zinc-400">{label(r.origin)} · {r.agreement ? '位置与级别一致' : '有分歧'}</span>
+        <span className="ml-2 font-normal text-slate-500 dark:text-zinc-400">{label(r.origin)} · {r.flags?.length ? r.flags.map(label).join(' / ') : r.agreement ? '位置与级别一致' : '有分歧'}</span>
       </summary>
       <div className="space-y-2 border-t border-slate-100 py-3 dark:border-zinc-700">
         {r.anchor ? <Source citation={r.anchor}/> : <p className="break-all font-mono">{r.path}:{r.line ?? '?'}</p>}
+        {r.sources?.map((s,n) => <p key={n} className="break-all font-mono text-[11px]">
+          {s.model} · {s.evidence ? s.evidence.path + ':' + s.evidence.line : '无法校验原始引用'} · 置信度 {s.confidence ?? '未提供'}
+        </p>)}
+        {r.attempts && r.attempts.length > 1 && <details>
+          <summary className="cursor-pointer text-indigo-600 dark:text-indigo-300">已重查一次 · 查看上轮证据</summary>
+          <p>{r.attempts[0].questions?.join(' / ')} · {label(r.attempts[0].reason ?? '')}</p>
+          {r.attempts[0].evidence?.map((ref,n) => <Source key={n} citation={ref}/>)}
+        </details>}
+        {r.retry_stop && <p>停止重查 · {label(r.retry_stop)}</p>}
         {r.questions?.map((q,n) => <p key={n}><b>质疑 {n+1}　</b>{q}</p>)}
         {!!r.terms?.length && <p className="font-mono text-[11px]">检索 · {r.terms.join(' / ')}</p>}
         {r.response && <p><b>举证　</b>{r.response}</p>}

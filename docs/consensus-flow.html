@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>两次审查都没发现问题，接下来呢？ · Argus AI</title>
+<style>
+:root{--ink:#152d3b;--muted:#526775;--line:#d8e2e4;--teal:#006d62;--mint:#e7f6ef;--amber:#a45410;--gold:#fff5e7;--paper:#f2f5f4}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+main{width:min(1190px,94%);margin:auto;padding:26px 0 34px}header,.bar,.pick,.split,.track,.head{display:flex;align-items:center}
+header{justify-content:space-between;border-bottom:1px solid #cedbdc;padding:0 0 17px}
+.brand{font-weight:750;display:flex;align-items:center;gap:10px;font-size:19px}.brand svg{width:34px}
+small,.kicker,.num,.tag{font:600 12px/1.5 ui-monospace,Consolas,monospace;letter-spacing:.055em}small{color:var(--muted)}
+h1{font-size:clamp(25px,3.3vw,41px);letter-spacing:-.035em;line-height:1.28;margin:24px 0 7px}p,h2,h3{margin:0}
+.lead{color:var(--muted)}.pick{gap:8px;margin:21px 0 18px;flex-wrap:wrap}
+button{cursor:pointer;font:inherit;font-size:14px;font-weight:600;padding:9px 15px;color:#37505a;border:1px solid #ccdadb;border-radius:8px;background:white}
+button:hover{border-color:var(--teal)}button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+button:focus-visible{outline:3px solid #d67425;outline-offset:3px}
+.grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:18px}
+.panel{border:1px solid var(--line);border-radius:16px;background:#fff;overflow:hidden;box-shadow:0 5px 12px #142c3804}
+.bar{justify-content:space-between;gap:12px;padding:15px 21px;border-bottom:1px solid var(--line)}
+h2{font-size:17px}h3{font-size:16px}.tag{display:inline-block;letter-spacing:0;font-weight:500;border-radius:5px;padding:3px 8px;background:#eff4f4;color:var(--muted)}
+.flow{background:radial-gradient(#d4dfe155 .8px,transparent .9px) 0 0/15px 15px;padding:20px 24px;text-align:center}
+.node{background:#fff;border:1px solid #c9d9dd;border-radius:10px;font-size:14px;font-weight:600;padding:10px;transition:background .16s}
+.node p,.desc,.note{font-size:13px;color:var(--muted);font-weight:400;line-height:1.6}
+.dual{display:grid;grid-template-columns:1fr 1fr;gap:16px;position:relative}
+.connect{display:block;height:24px;width:100%;color:#a7babc}.connect path{fill:none;stroke:currentColor;stroke-width:1.5;vector-effect:non-scaling-stroke}
+.check{width:min(100%,410px);margin:auto;background:var(--ink);color:#fff;border-color:var(--ink)}.check p{color:#c8dbdf}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:stretch}
+.on{background:var(--mint);color:var(--teal);border-color:#45a496}.on p{color:#30685f}
+.warn{background:var(--gold);border-color:#e1a967;color:#89450d}.warn p{color:#935526}
+.dim{color:#788993;background:#f7f9f9;border-style:dashed}.dim p{color:#70838c}
+.down{height:25px;line-height:24px;font:19px/25px monospace;color:#718e94}
+strong{font-weight:650}.track{justify-content:center;gap:9px;margin-bottom:3px}.track i{font-style:normal;font-family:monospace;font-size:18px}
+.feedback{margin-top:15px;padding:11px 14px;border:1px dashed #b5cbcd;border-radius:9px;text-align:left;font-size:13px;background:#f6f9f8;color:var(--muted)}
+.feedback b{color:var(--teal)}
+.summary{padding:21px}.kicker{color:var(--teal)}.summary h3{margin:5px 0 8px;font-size:21px;line-height:1.45}
+.stats{margin:17px 0 19px;display:grid;grid-template-columns:1fr 1fr;gap:8px}.stat{border-radius:9px;background:#f2f6f6;padding:12px}
+.stat span{font-size:12px;color:var(--muted);display:block}.stat strong{font:600 19px/1.7 ui-monospace,Consolas,"Microsoft YaHei",monospace}
+.steps{list-style:none;margin:16px 0 12px;padding:0}
+.steps li{display:grid;grid-template-columns:29px 1fr;gap:10px;padding-bottom:15px;position:relative}
+.num{display:grid;place-items:center;width:28px;height:28px;background:#e5f4ef;border-radius:50%;color:var(--teal);z-index:1}
+.steps li:not(:last-child):before{content:"";position:absolute;left:13px;top:25px;bottom:0;border-left:1px solid #b4cdcb}
+.steps b{font-size:14px}.steps p{margin-top:2px}.steps li:last-child{padding-bottom:0}
+.control{display:flex;gap:10px;align-items:flex-start;padding:13px;background:#fff6e8;border-radius:9px;cursor:pointer;font-size:13px;color:#824511}
+input{accent-color:var(--teal);width:16px;height:16px;flex-shrink:0;margin:3px 0 0}
+footer{font-size:13px;color:var(--muted);margin-top:16px}
+@media(max-width:850px){.grid{grid-template-columns:1fr}.pick{display:grid;grid-template-columns:1fr 1fr}.flow{padding:15px}button{padding:9px 4px}.bar{padding:13px 16px}.summary{padding:17px}}
+@media(max-width:510px){main{width:94%;padding-top:15px}.dual,.split{gap:8px}.node{padding:9px 5px;font-size:13px}.node p{font-size:12px}.track{gap:5px}.flow{padding:12px 10px}small{font-size:10px}.brand{font-size:17px}.tag{font-size:11px}}
+@media print{body{background:#fff}main{width:100%;padding:0}.pick button[aria-pressed=false]{display:none}.grid{grid-template-columns:1.4fr 1fr}.panel{break-inside:avoid}*{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#152d3b"/><path d="M5 18Q18 0 31 18Q18 36 5 18Z" fill="none" stroke="#fff" stroke-width="2.5"/><circle cx="18" cy="18" r="5" fill="#83e3bf"/></svg>Argus AI</div><small>CODE REVIEW　/　v0.35.0</small></header>
+<h1>两次审查都没发现问题，接下来呢？</h1>
+<p class="lead">模型可能漏掉同一个边界条件。切换下方情形，查看系统如何抽检、补查证据和保留人工判断。</p>
+<nav class="pick" aria-label="选择示例"><button aria-pressed="true">共同漏报被抽中</button><button aria-pressed="false">没抽中，留痕直通</button><button aria-pressed="false">意见不同，补查证据</button><button aria-pressed="false">证据仍不足</button></nav>
+<div class="grid">
+<section class="panel">
+<div class="bar"><h2>审查流程</h2><span class="tag">已开启质证与抽检</span></div>
+<div class="flow">
+<div class="dual">
+<div class="node">A　初步审查<p id="ma"></p></div>
+<div class="node">B　独立复核<p id="mb"></p></div>
+</div>
+<svg class="connect" viewBox="0 0 100 24" preserveAspectRatio="none"><path d="M24 0 V12 H76 V0 M50 12 V24"/></svg>
+<div class="check node">是否检出争议或证据缺口？<p>核对结论、风险级别、置信度和代码出处</p></div>
+<svg class="connect" viewBox="0 0 100 24" preserveAspectRatio="none"><path d="M50 0 V12 H24 V24 M50 12 H76 V24"/></svg>
+<div class="split">
+<div class="node" id="quiet">未检出争议<p id="sample">按报告随机抽检</p></div>
+<div class="node" id="conflict">检出疑点<p>按风险排序，在预算内质证</p></div>
+</div>
+<svg class="connect" viewBox="0 0 100 24" preserveAspectRatio="none"><path d="M24 0 V12 H76 V0 M50 12 V24"/></svg>
+<div class="node" id="path"></div>
+<div class="down">↓</div>
+<div class="node" id="investigate">
+<div class="track">提出质疑<i>→</i>只读查仓<i>→</i>核对引用</div>
+<p id="evidence"></p>
+</div>
+<div class="down">↓</div>
+<div class="node" id="outcome"></div>
+<div class="feedback"><b>↶　事后反馈</b>　确认漏报后，同一账号、同一仓库的后续复核收紧门槛 30 天。原报告保留当时的判断与证据。</div>
+</div></section>
+<section class="panel">
+<div class="bar"><h2>为什么这样判</h2><span class="tag">情景模拟 · 不调用模型</span></div>
+<div class="summary" aria-live="polite">
+<div class="kicker" id="kicker"></div><h3 id="headline"></h3>
+<p id="intro" class="desc"></p>
+<div class="stats"><div class="stat"><span>初审与复核的问题一致度</span><strong id="ratio"></strong></div><div class="stat"><span>抽签值 / 抽检门槛</span><strong id="roll"></strong></div></div>
+<ol class="steps" id="steps"></ol>
+<label class="control"><input type="checkbox" id="strict"><span>模拟近 30 天有漏报反馈<br><span id="policy"></span></span></label>
+</div></section>
+</div>
+<footer>示例按 0–99 抽签，抽签值小于抽检比例时命中。选择第二种情形再勾选漏报反馈，观察同一个抽签值如何改变路线。未启用质证时不调用抽检模型。主动选择 0% 时保持关闭。</footer>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const buttons=[...document.querySelectorAll('nav button')];
+let current=0;
+function paint(){
+ const strict=el('strict').checked,rate=strict?30:10,roll=current===0?6:22;
+ const uncertain=current===3,split=current>=2,hit=!split&&roll<rate,skip=!split&&!hit;
+ const set=(id,value)=>el(id).textContent=value;
+ const node=(id,theme,title,hint)=>{const box=el(id);box.className='node '+theme;box.textContent=title;const p=document.createElement('p');p.textContent=hint;box.append(p)};
+ buttons.forEach((b,n)=>b.setAttribute('aria-pressed',String(n===current)));
+ set('ma',split?'提示空列表可能除零':'未报告问题');set('mb','未报告问题');
+ el('quiet').className='node '+(split?'dim':'on');el('conflict').className='node '+(split?'warn':'dim');
+ set('sample',split?'本次不经过随机抽检':'抽签值 '+roll+'，'+(hit?'命中':'未命中')+' '+rate+'% 抽检');
+ node('path',skip?'':'on',skip?'记录结果，跳过质证':hit?'独立寻找共同盲点':'优先核查双方分歧',skip?'不新增模型调用，也不删除任何已报问题':hit?'抽检发现可定位的新线索，进入质证':'核对告警能否定位到实际变更行');
+ el('investigate').className='node '+(skip?'dim':uncertain?'warn':'on');
+ set('evidence',skip?'本次未执行':uncertain?'新证据不足，换方向重查一次后停止':'举证与决策均需引用经核对的代码行');
+ node('outcome',uncertain?'warn':'on',skip?'留痕出报告':uncertain?'待人工确认':hit?'保留抽检发现的问题':'依据反例撤回误报',skip?'仍有共同漏报可能':uncertain?'保留原始疑点与停止原因':'报告附问题一致度、原始位置和复核证据');
+ set('kicker','CASE 0'+(current+1)+'　/　订单均值计算');
+ set('headline',skip?'未检出争议，保留抽检记录':uncertain?'证据不足，交给人判断':hit?'空列表风险被重新发现':'下游保护逻辑改变了判断');
+ set('intro',skip?'两个模型都返回空列表，没有可比问题。这次未被抽中，不能推断变更一定正确。':uncertain?'不同服务存在同名函数，现有文件无法证明调用了哪一个版本。':hit?'两边初审都没有提出告警。抽检重新检查移除空列表保护后的调用，发现了具体线索。':'初审发出告警，复核没有报告该问题。系统继续确认被调用函数里是否有保护逻辑。');
+ set('ratio',split?'0 / 1':'不适用');set('roll',split?'不抽签':roll+' / '+rate);
+ const steps=skip?[['记录比较范围','保存两次模型结论和本次 Diff 摘要。'],['留痕直通','抽签值不小于门槛，保留初审和复核结果。'],['接受后续反馈','发现漏报后，登记反馈可影响后续审查。']]:
+ uncertain?[['定位改动','summary.py 第 5 行调用 average。'],['尝试补证','第一次缺乏关联证据。预算允许时再查一次其他代码位置。'],['停止自动判断','仍无法确认实际调用目标，保留疑点。']]:
+ hit?[['抽检寻找反例','summary.py 第 5 行直接调用 average。'],['核对实证','这份示例的 stats.py 直接除以列表长度，未处理空列表。'],['记录新问题','两次初审均未报告，抽检线索单独标注来源。']]:
+ [['质疑原结论','外层判断虽被删除，下游是否仍处理空列表？'],['只读查仓','这份示例的 stats.py 第 2–3 行在列表为空时返回 0。'],['引用反例','核对实际代码后撤回告警，保留撤回依据。']];
+ el('steps').replaceChildren();
+ steps.forEach(([title,desc],n)=>{const li=document.createElement('li'),i=document.createElement('span'),d=document.createElement('div'),b=document.createElement('b'),p=document.createElement('p');i.className='num';i.textContent='0'+(n+1);b.textContent=title;p.textContent=desc;p.className='desc';d.append(b,p);li.append(i,d);el('steps').append(li)});
+ set('policy','置信度门槛 '+(strict?'0.85':'0.70')+'　·　抽检比例 '+rate+'%');
+}
+buttons.forEach((b,n)=>b.onclick=()=>{current=n;paint()});el('strict').onchange=paint;paint();
+</script></body></html>

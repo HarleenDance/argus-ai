@@ -14,7 +14,7 @@ from app.llm.client import LLMQuotaExceededError, ProviderOverride, llm, provide
 from app.models.llm_provider import LLMProvider
 from app.prompts.code_review import build_code_review_messages
 from app.schemas.review import LLMReviewOutput, VerificationOptions
-from app.services import debate
+from app.services import debate, review_consensus as consensus
 from app.services.review_metrics import location
 from app.services.review_context import Context, snapshot
 
@@ -59,15 +59,26 @@ async def prepare_options(db, owner, options: VerificationOptions) -> dict:
     return result
 
 
-def reconcile(original: LLMReviewOutput, independent: LLMReviewOutput) -> tuple[LLMReviewOutput, list]:
+def reconcile(original: LLMReviewOutput, independent: LLMReviewOutput, diff="", models=("primary", "secondary")):
+
     """Retain dissenting findings from either side. Never vote away an issue."""
     output = original.model_copy(deep=True)
     remaining = list(independent.issues)
     records = []
+    lines = consensus.changes(diff) if diff else {}
+
+    def source(item, index):
+        return {"model": models[index], "evidence": consensus.proof(item, lines),
+                "severity": item.severity, "confidence": item.confidence,
+                "manual": item.needs_manual_confirmation}
+
     for item in output.issues:
         # Identical coordinates alone do not establish identical consequences.
         match = next((i for i in remaining if location(i) == location(item)
                       and i.title.strip().casefold() == item.title.strip().casefold()), None)
+        sources = [source(item, 0)]
+        if match:
+            sources.append(source(match, 1))
         agree = bool(match and match.severity == item.severity)
         if match:
             remaining.remove(match)
@@ -77,10 +88,10 @@ def reconcile(original: LLMReviewOutput, independent: LLMReviewOutput) -> tuple[
                 item.confidence = min(item.confidence if item.confidence is not None else 1, match.confidence)
         if not agree or (match and match.needs_manual_confirmation):
             item.needs_manual_confirmation = True
-        records.append({"origin": "both" if match else "primary", "agreement": agree})
+        records.append({"origin": "both" if match else "primary", "agreement": agree, "sources": sources})
     for item in remaining:
         output.issues.append(item.model_copy(update={"needs_manual_confirmation": True}))
-        records.append({"origin": "secondary", "agreement": False})
+        records.append({"origin": "secondary", "agreement": False, "sources": [source(item, 1)]})
     for item, row in zip(output.issues, records):
         row.update(category=item.category, title=item.title[:255], path=item.file_path[:512], line=item.line_number,
                    decision="manual" if item.needs_manual_confirmation else "confirmed")
@@ -152,49 +163,82 @@ class Verification:
         }
         return context
 
-    async def run(self, first, diff, *, truncated=False):
+    async def arbitrate(self, output, diff, context):
+        rows, audit = self.trace["items"], self.trace["audit"]
+        # A shared blind spot has no issue to challenge. Explicitly look for one.
+        if audit["sampled"] or (audit["flags"] and not any(r["flags"] for r in rows)):
+            audit["probe"] = "incomplete"
+            await consensus.probe(self, output, rows, diff, context)
+        selected = debate.candidates(output, rows, sampled=audit["sampled"])
+        for index, (item, row) in enumerate(selected):
+            if index >= self.options.get("max_issues", 1) or not self.can_ask(3):
+                if row.get("flags") or row.get("probe"):
+                    debate.manual(item, row, "budget")
+                else:
+                    row["reason"] = "budget"
+                continue
+            try:
+                await debate.bounded_review(self, context, item, row)
+            except BudgetReached:
+                debate.manual(item, row, "budget")
+        await debate.associate(self, context, output, rows)
+        if selected or any(r["decision"] == "merged" for r in rows):
+            debate.finalize(output, rows)
+
+    def unverified(self, first, status):
+        # The user asked for independent verification. A missing comparison cannot
+        # yield an automatic approval, even when the first reviewer found nothing.
+        self.trace.update(status=status, primary_verdict=first.data.verdict)
+        result = first.data.model_copy(deep=True)
+        if result.verdict == "approve":
+            result.verdict, result.score = "comment", min(result.score, 89)
+        result.summary += " · 独立复核未完成，待人工确认。"
+        for issue in result.issues:
+            issue.needs_manual_confirmation = True
+        return result
+
+    async def run(self, first, diff, *, truncated=False, repo=None):
         if first.is_fallback:
-            self.trace["status"] = "fallback"
-            return first.data
+            return self.unverified(first, "fallback")
+        output = None
         try:
             if not eligible(self.owner):
-                self.trace["status"] = "disabled"
-                return first.data
+                return self.unverified(first, "disabled")
             async with asyncio.timeout(self.options.get("timeout_seconds", 45)), _slots:
                 self.peer = await verifier(self.db, self.owner, self.options["provider_id"])
                 if self.peer.model.casefold() == first.model.strip().casefold():
-                    self.trace["status"] = "same_model"
-                    return first.data
+                    return self.unverified(first, "same_model")
+                policy = await consensus.policy(self.db, self.owner, repo, self.options)
                 second = await self.ask("independent", build_code_review_messages(diff, diff_truncated=truncated),
                                         LLMReviewOutput, self.peer)
-                output, self.trace["items"] = reconcile(first.data, second)
+                models = [first.model, self.peer.model]
+                verdicts = [first.data.verdict, second.verdict]
+                output, rows = reconcile(first.data, second, diff, models)
+                self.trace.update(items=rows, verdicts=verdicts)
                 context = None if truncated else await self.load_context(diff)
                 if truncated:
                     self.trace["context"] = {"status": "truncated"}
-                if context:
-                    for item, row in zip(output.issues, self.trace["items"]):
-                        row["anchor"] = context.anchor(item)
-                self.trace.update(status="complete", verdicts=[first.data.verdict, second.verdict])
-                if self.options.get("debate"):
-                    selected = debate.candidates(output, self.trace["items"])
-                    for index, (item, row) in enumerate(selected):
-                        if index >= self.options.get("max_issues", 1) or not self.can_ask(3):
-                            debate.manual(item, row, "budget")
-                            continue
-                        try:
-                            await debate.one_round(self, context, item, row)
-                        except BudgetReached:
-                            debate.manual(item, row, "budget")
-                    await debate.associate(self, context, output, self.trace["items"])
-                    if selected or any(r["decision"] == "merged" for r in self.trace["items"]):
-                        debate.finalize(output, self.trace["items"])
-                return output
+                enabled = self.options.get("debate", False)
+                audit = consensus.audit(output, rows, diff, policy, models, verdicts, truncated, context, enabled)
+                self.trace["audit"] = audit
+                if enabled:
+                    await self.arbitrate(output, diff, context)
+                self.trace["status"] = "complete"
+                return consensus.finish(output, audit)
         except LLMQuotaExceededError:
             self.trace["status"] = "quota"
         except TimeoutError:
             self.trace["status"] = "timeout"
         except Exception:
-            # Never put raw provider errors or request bodies in reports.
             self.trace["status"] = "unavailable"
-        self.trace["items"] = []
-        return first.data
+        # A late timeout must not drop findings from the second reviewer or probe.
+        if output is not None:
+            for item, row in zip(output.issues, self.trace["items"]):
+                debate.manual(item, row, "incomplete")
+            if output.verdict == "approve":
+                output.verdict, output.score = "comment", min(output.score, 89)
+            output.summary = "复核未完成，已保留候选问题，待人工确认。"
+            if "audit" in self.trace:
+                self.trace["audit"]["needs_manual"] = True
+            return output
+        return self.unverified(first, self.trace["status"])

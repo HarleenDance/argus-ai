@@ -203,7 +203,7 @@ async def run_review_task(
                 verification = Verification(v_session, review_owner_id, review_id, options,
                                             provider_override if not llm_res.is_fallback else None)
                 review_output = await verification.run(
-                    llm_res, diff_res.processed_diff, truncated=diff_res.diff_truncated
+                    llm_res, diff_res.processed_diff, truncated=diff_res.diff_truncated, repo=review_repo
                 )
 
         # Step 3: persisting
@@ -314,9 +314,13 @@ async def run_review_task(
 
             # Alert center: notify the owner about the review outcome.
             severities = [row.severity for row in issue_rows]
-            if review_output.verdict == "approve" and not issue_rows:
-                alert_type = "success"
-                alert_title = f"审查通过：{review.title}"
+            if not issue_rows:
+                if review_output.verdict == "approve":
+                    alert_type = "info"
+                    alert_title = f"审查未保留告警 · {review.title}"
+                else:
+                    alert_type = "warning"
+                    alert_title = f"审查待人工确认 · {review.title}"
             else:
                 alert_type = notification_type_for_issues(severities)
                 alert_title = f"审查发现问题：{review.title}"

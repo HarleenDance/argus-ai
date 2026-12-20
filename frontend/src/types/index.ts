@@ -160,6 +160,7 @@ export interface ManualReviewRequest {
 export interface VerificationOptions {
   provider_id: string;
   debate: boolean;
+  sample_percent?: number;
   max_calls?: number;
   max_issues?: number;
   timeout_seconds?: number;
@@ -174,7 +175,17 @@ export interface CodeCitation {
   kind: string;
 }
 
+export interface ConsensusAudit {
+  agreed: number; total: number; agreement: number | null;
+  models: string[]; verdicts: string[]; flags: string[]; diff_sha256: string;
+  draw: number | null; sampled: boolean; route: 'disputed' | 'sampled' | 'recorded';
+  sample_percent: number; base_percent: number; confidence_floor: number;
+  feedback_active: boolean; needs_manual?: boolean; probe?: string;
+  checked?: CodeCitation[]; observation?: string;
+}
+
 export interface VerificationTrace {
+  audit?: ConsensusAudit;
   status: string;
   tokens: number;
   estimated_usd: number;
@@ -185,11 +196,15 @@ export interface VerificationTrace {
     questions?: string[]; terms?: string[]; anchor?: CodeCitation; evidence?: CodeCitation[];
     explanation?: string; response?: string; reason?: string; related?: number[]; merged_into?: number;
     association?: string; connecting?: CodeCitation[];
+    sources?: {model: string; evidence?: CodeCitation | null; confidence?: number | null}[];
+    attempts?: {questions?: string[]; terms?: string[]; reason?: string; evidence?: CodeCitation[]}[];
+    flags?: string[]; retry_stop?: string;
   }[];
 }
 
 export interface ReviewDetail extends ReviewSummary {
   verification_trace?: VerificationTrace | null;
+  missed_issue_at?: string | null;
   raw_diff?: string;
   processed_diff?: string | null;
   issues: ReviewIssue[];

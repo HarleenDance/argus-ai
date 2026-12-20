@@ -27,6 +27,7 @@ class VerificationOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
     provider_id: UUID
     debate: bool = False
+    sample_percent: int = Field(default=10, ge=0, le=100, strict=True)
     max_calls: int = Field(default=5, ge=1, le=8)
     timeout_seconds: int = Field(default=45, ge=5, le=120)
     max_issues: int = Field(default=1, ge=1, le=2)
@@ -113,10 +114,15 @@ class ReviewSummary(BaseModel):
     completed_at: datetime | None = None
 
 
+class MissedIssueFeedback(BaseModel):
+    missed: bool = Field(strict=True)
+
+
 class ReviewDetail(ReviewSummary):
     """Full review detail including diffs and detected issues."""
 
     verification_trace: dict | None = None
+    missed_issue_at: datetime | None = None
     raw_diff: str
     processed_diff: str | None = None
     issues: list[IssueItem] = Field(default_factory=list)

@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.34.0';
+export const CURRENT_VERSION = 'v0.35.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.35.0',
+    title: '修正未检出争议时的判断，增加抽检与漏报反馈',
+    date: '2026-12-20',
+    isMajor: false,
+    isLive: true,
+    summary: '两边均未报问题时不计算一致度。开启质证后可对变更随机抽检，记录证据出处和抽检依据，新增疑点可回流质证。',
+    items: [{ type: 'feat', text: '证据不足时最多追加一次重查，仍受原预算限制。本人登记漏报后 30 天内，同仓库后续复核使用更严格门槛。数据库自动补充可空反馈时间字段。', pr: 'review' }],
+  },
   {
     version: 'v0.34.0',
     title: '按风险和预算分配复核资源，比较初审与复核结果',

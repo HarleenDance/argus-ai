@@ -6,7 +6,7 @@ interface ZeroIssueCelebrationProps {
 }
 
 export const ZeroIssueCelebration: React.FC<ZeroIssueCelebrationProps> = ({
-  message = '太棒了！当前范围内未处理问题已全部清零。',
+  message = '当前范围没有待处理记录，仍可继续检查测试覆盖与业务约束。',
 }) => {
   return (
     <div
@@ -17,7 +17,7 @@ export const ZeroIssueCelebration: React.FC<ZeroIssueCelebrationProps> = ({
         <CheckCircle2 className="h-5 w-5" />
       </div>
       <div>
-        <h4 className="text-sm font-semibold">问题清零庆祝</h4>
+        <h4 className="text-sm font-semibold">当前没有待处理记录</h4>
         <p className="mt-0.5 text-xs text-emerald-800/90 dark:text-emerald-300/90">{message}</p>
       </div>
     </div>

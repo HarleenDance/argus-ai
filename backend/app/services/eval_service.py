@@ -341,7 +341,7 @@ async def _execute_case(
                 })
                 job = Verification(db, owner_id, None, verification, provider_override)
                 prediction = await job.run(llm_res, payload.get("diff", ""),
-                                           truncated=bool(payload.get("diff_truncated")))
+                                           truncated=bool(payload.get("diff_truncated")), repo=payload.get("repo_name"))
                 result["verification_status"] = job.trace["status"]
                 verification_tokens = job.trace["tokens"]
                 verification_cost = job.trace["estimated_usd"]

@@ -27,6 +27,7 @@ from app.schemas.issue import IssueItem
 from app.schemas.review import (
     ActiveStatusResponse,
     ManualReviewRequest,
+    MissedIssueFeedback,
     ReviewCreateRequest,
     ReviewDeleteResponse,
     ReviewDetail,
@@ -39,6 +40,7 @@ from app.schemas.validators import reject_null_bytes
 from app.services.notification_service import add_notification
 from app.services import knowledge_service
 from app.services.review_events import review_event_bus
+from app.services.review_consensus import markdown as consensus_markdown
 from app.services.review_runner import launch_review_task, session_factory_from_db
 
 router = APIRouter(prefix="/reviews", tags=["reviews"])
@@ -331,6 +333,7 @@ async def get_review_detail(
         raw_diff=review.raw_diff,
         processed_diff=review.processed_diff,
         verification_trace=review.verification_trace,
+        missed_issue_at=review.missed_issue_at,
         issues=issue_items,
     )
 
@@ -495,8 +498,32 @@ async def manual_review(
         raw_diff=review.raw_diff,
         processed_diff=review.processed_diff,
         verification_trace=review.verification_trace,
+        missed_issue_at=review.missed_issue_at,
         issues=issue_items,
     )
+
+
+@router.put("/{review_id}/missed-issue")
+async def set_missed_issue(
+    review_id: UUID,
+    payload: MissedIssueFeedback,
+    scope: ViewScope = Depends(resolve_view_scope),
+    db: AsyncSession = Depends(get_db),
+):
+    """Owner-confirmed feedback only. Admin views cannot change another user's policy."""
+    review = await db.scalar(select(Review).where(
+        Review.id == review_id, Review.owner_id == scope.user.id,
+    ).with_for_update())
+    if review is None:
+        raise HTTPException(404, "Review not found")
+    if not review.repo_name or not review.repo_name.strip() or review.status != "completed":
+        raise HTTPException(409, "请在已完成且有仓库名的报告上登记漏报")
+    if payload.missed:
+        review.missed_issue_at = review.missed_issue_at or utcnow()
+    else:
+        review.missed_issue_at = None
+    await db.commit()
+    return {"missed_issue_at": review.missed_issue_at}
 
 
 @router.get("/{review_id}/export/markdown")
@@ -545,6 +572,7 @@ async def export_review_markdown(
         "",
         _fmt(review.summary),
         "",
+        *consensus_markdown(review.verification_trace, review.missed_issue_at),
         f"## 问题清单（共 {len(sorted_issues)} 项）",
         "",
     ]

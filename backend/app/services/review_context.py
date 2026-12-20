@@ -63,6 +63,7 @@ class Context:
         self.changed = set()
         self.visible = set()
         self.symbols = defaultdict(list)
+        self.scopes = defaultdict(list)
         self.warnings = []
         for section in process_diff(diff).kept_files:
             path = section.file_path
@@ -90,6 +91,7 @@ class Context:
             for node in ast.walk(tree):
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                     self.symbols[node.name].append((path, node.lineno, "definition"))
+                    self.scopes[path].append((node.lineno, node.end_lineno or node.lineno, node.name))
                 elif isinstance(node, ast.Call):
                     name = getattr(node.func, "id", getattr(node.func, "attr", None))
                     if name:
@@ -110,6 +112,20 @@ class Context:
             return None
         return {"path": path, "line": line, "text": text, "kind": kind,
                 "new": (path, line) not in self.visible}
+
+    def supports(self, anchor, evidence, refs):
+        """A line number alone is insufficient. Require a shared symbol near a cited line."""
+        generic = {"return", "self", "True", "False", "None", "value", "values", "data", "result",
+                   "this", "const", "function", "class", "def", "async", "await", "else", "import"}
+        names = set(WORD.findall(anchor["text"])) - generic
+        names.update(name for start, end, name in self.scopes[anchor["path"]]
+                     if start <= anchor["line"] <= end)
+        return any(
+            names.intersection(WORD.findall(ref["text"]))
+            and any(proof["path"] == ref["path"] and abs(proof["line"] - ref["line"]) <= 2
+                    for proof in evidence)
+            for ref in refs
+        )
 
     def search(self, terms, limit=24):
         """AST definitions and call sites first, then bounded literal matches."""

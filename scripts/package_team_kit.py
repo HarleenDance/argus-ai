@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PDF = "Argus-AI-研发团队使用与推广手册.pdf"
 PACKAGE = ROOT / "output" / "Argus-AI-团队交接包.zip"
 FILES = {
+    "consensus-flow.html": "docs/consensus-flow.html",
+    "guide-images/review-audit.png": "docs/guide-images/review-audit.png",
     "跨模型复核与评测.md": "docs/verification.md",
     "guide-images/review-verification.png": "docs/guide-images/review-verification.png",
     "示例/changes.diff": "examples/verification/changes.diff",

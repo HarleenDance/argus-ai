@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from app.services.review_context import WORD
 
@@ -20,7 +20,7 @@ class Challenge(Answer):
 
 class Rebuttal(Answer):
     stance: Literal["confirmed", "withdrawn", "manual"]
-    citations: list[int] = Field(max_length=6)
+    citations: list[StrictInt] = Field(max_length=6)
     reason: str = Field(min_length=1, max_length=500)
 
 
@@ -39,14 +39,13 @@ def messages(task, data, schema):
             {"role": "user", "content": json.dumps(data, ensure_ascii=False)}]
 
 
-def candidates(output, rows):
-    selected = []
-    for item, row in zip(output.issues, rows):
-        high = item.severity in ("high", "critical")
-        low_confidence = item.confidence is not None and item.confidence < .7
-        if high and (item.needs_manual_confirmation or not row["agreement"] or low_confidence):
-            selected.append((item, row))
-    return sorted(selected, key=lambda pair: (pair[0].severity != "critical", pair[1]["agreement"]))
+def candidates(output, rows, *, sampled=False):
+    """Severity sets priority, never whether an actual disagreement is visible."""
+    levels = ("critical", "high", "medium", "low", "info")
+    selected = [(item, row) for item, row in zip(output.issues, rows)
+                if row.get("probe") or row.get("flags") or not row["agreement"]
+                or item.needs_manual_confirmation or sampled]
+    return sorted(selected, key=lambda pair: (not pair[1].get("probe"), levels.index(pair[0].severity)))
 
 
 def manual(item, row, reason):
@@ -54,12 +53,36 @@ def manual(item, row, reason):
     row.update(decision="manual", reason=reason)
 
 
-async def one_round(job, context, item, row):
+async def bounded_review(job, context, item, row):
+    """Return once to the challenger, only to seek *different* evidence."""
+    excluded = set()
+    history = row["attempts"] = []
+    for attempt in range(2):
+        if attempt:
+            if not job.can_ask(3):
+                row["retry_stop"] = "budget"
+                break
+            for key in ("questions", "terms", "evidence", "response", "explanation"):
+                row.pop(key, None)
+        await one_round(job, context, item, row, excluded)
+        history.append({key: row[key] for key in ("questions", "terms", "reason", "evidence")
+                        if key in row})
+        if row.get("reason") not in {"no_new_evidence", "unsupported", "insufficient"}:
+            break
+        if attempt:
+            row["retry_stop"] = "limit"
+
+
+async def one_round(job, context, item, row, excluded=None):
     anchor = row.get("anchor")
     if not context or not anchor:
         manual(item, row, "unverified_change")
         return
     detail = {"finding": item.title[:250], "description": item.description[:800], "change": anchor}
+    if row.get("attempts"):
+        previous = row["attempts"][0]
+        detail["previous"] = {"terms": previous.get("terms"), "reason": previous.get("reason")}
+        detail["instruction"] = "Try a different counterexample and NEW identifiers, not the previous lookup."
     challenge = await job.ask("challenge", messages(
         "Ask up to three specific questions about counterexamples. Suggest simple identifiers "
         "for searching definitions, callers or guards. No regex.", detail, Challenge
@@ -67,6 +90,9 @@ async def one_round(job, context, item, row):
     row["questions"] = [q[:240] for q in challenge.questions]
     row["terms"] = [s for s in challenge.terms if WORD.fullmatch(s)]
     refs = context.search(row["terms"] + WORD.findall(anchor["text"]))
+    if excluded is not None:
+        refs = [r for r in refs if (r["path"], r["line"]) not in excluded]
+        excluded.update((r["path"], r["line"]) for r in refs)
     if not refs:
         manual(item, row, "no_new_evidence")
         return
@@ -81,6 +107,9 @@ async def one_round(job, context, item, row):
         return
     row["evidence"] = [refs[n - 1] for n in dict.fromkeys(reply.citations)]
     row["response"] = reply.reason
+    if reply.stance == "manual" or not context.supports(anchor, row["evidence"], refs):
+        manual(item, row, "insufficient")
+        return
     detail.update(response=reply.model_dump(),
                   sources={n: refs[n - 1] for n in reply.citations})
     judge = await job.ask("decision", messages(
@@ -96,16 +125,7 @@ async def one_round(job, context, item, row):
         manual(item, row, "unsupported")
     else:
         row["evidence"] = [refs[n - 1] for n in dict.fromkeys(judge.citations)]
-        # A real source line can still be unrelated. For withdrawal require a
-        # caller/definition or literal match sharing an identifier with the change.
-        words = set(WORD.findall(anchor["text"])) - {"return", "self", "True", "False", "None"}
-        if judge.stance == "withdrawn" and not any(
-            ref["kind"] in {"definition", "caller", "match"}
-            and words.intersection(WORD.findall(ref["text"]))
-            and any(proof["path"] == ref["path"] and abs(proof["line"] - ref["line"]) <= 2
-                    for proof in row["evidence"])
-            for ref in refs
-        ):
+        if not context.supports(anchor, row["evidence"], refs):
             manual(item, row, "unsupported")
             return
         item.needs_manual_confirmation = False
@@ -119,7 +139,7 @@ def finalize(output, rows):
     pending = sum(i.needs_manual_confirmation for i in kept)
     if any(i.severity in ("high", "critical") for i in kept):
         output.verdict, output.score = "request_changes", min(output.score, 69)
-    elif any(i.severity == "medium" for i in kept):
+    elif pending or any(i.severity == "medium" for i in kept):
         output.verdict, output.score = "comment", min(89, max(70, output.score))
     else:
         output.verdict, output.score = "approve", max(90, output.score)
@@ -129,7 +149,7 @@ def finalize(output, rows):
 
 class Relation(Answer):
     action: Literal["merge", "link", "separate"]
-    citations: list[int] = Field(max_length=5)
+    citations: list[StrictInt] = Field(max_length=5)
     reason: str = Field(min_length=1, max_length=400)
 
 

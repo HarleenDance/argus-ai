@@ -40,7 +40,7 @@ export const ReviewConclusionCard: React.FC<ReviewConclusionCardProps> = ({ revi
               data-testid="conclusion-verdict"
               className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${verdictMeta.className}`}
             >
-              {verdictMeta.label}
+              {review.verdict === 'approve' && !review.issues.length ? '未保留告警' : verdictMeta.label}
             </span>
             {review.is_fallback && (
               <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-400">

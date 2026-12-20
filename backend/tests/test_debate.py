@@ -30,7 +30,7 @@ async def test_grounded_decisions(stance, refs, expected):
                           unresolved="business" if stance == "manual" else "none")
 
     await d.one_round(SimpleNamespace(ask=ask, peer=1, main=2), ctx, item, rows[0])
-    assert history == ["challenge", "evidence", "decision"]
+    assert history == (["challenge", "evidence"] if stance == "manual" else ["challenge", "evidence", "decision"])
     assert rows[0]["decision"] == expected
     d.finalize(output, rows)
     assert (output.verdict == "approve") == (expected == "withdrawn")
@@ -52,7 +52,7 @@ async def test_no_new_code_stops_after_challenge():
     assert rows[0]["reason"] == "no_new_evidence"
     assert len(d.candidates(out, rows)) == 1
     item.severity = "low"
-    assert not d.candidates(out, rows)
+    assert d.candidates(out, rows) == [(item, rows[0])]  # low severity still needs review
 
 
 @pytest.mark.asyncio

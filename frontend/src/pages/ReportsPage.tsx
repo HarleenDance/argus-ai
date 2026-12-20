@@ -23,7 +23,7 @@ import { IssueCard } from '../components/issues/IssueCard';
 import { ZeroIssueCelebration } from '../components/issues/ZeroIssueCelebration';
 import { ManualReviewModal } from '../components/reviews/ManualReviewModal';
 import { NewReviewModal } from '../components/reviews/NewReviewModal';
-import { VerificationPanel } from '../components/reviews/VerificationPanel';
+import { MissedIssueControl, VerificationPanel } from '../components/reviews/VerificationPanel';
 import { ReviewConclusionCard } from '../components/reviews/ReviewConclusionCard';
 import { ReviewProcessMatrix } from '../components/reviews/ReviewProcessMatrix';
 import { useView } from '../contexts/ViewContext';
@@ -530,6 +530,8 @@ export const ReportsPage: React.FC = () => {
             {activeDetail.status === 'completed' && <ReviewConclusionCard review={activeDetail} />}
 
             {activeDetail.verification_trace && <VerificationPanel trace={activeDetail.verification_trace} />}
+            {view === 'user' && activeDetail.status === 'completed' && activeDetail.repo_name &&
+              <MissedIssueControl key={activeDetail.id} review={activeDetail} reload={loadDetail}/>}
 
             {activeDetail.status === 'failed' && (
               <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
@@ -553,14 +555,14 @@ export const ReportsPage: React.FC = () => {
                   </span>
                 </div>
 
-                {openIssueCountInReview === 0 && (
-                  <ZeroIssueCelebration
-                    message={
-                      activeDetail.issues.length > 0
-                        ? '本份审查报告发现的问题已全部处理完毕！'
-                        : '本次提交未发现任何代码缺陷，继续保持！'
-                    }
-                  />
+                {activeDetail.issues.length === 0 ? (
+                  <p className="rounded-lg border border-slate-200 p-3 text-xs leading-5 text-slate-600 dark:border-zinc-700 dark:text-zinc-300">
+                    {activeDetail.verdict !== 'approve' || activeDetail.verification_trace?.audit?.needs_manual
+                      ? '暂无具体问题条目，仍需人工复核。请查看上方结论和证据。'
+                      : '本次未保留具体告警。请结合测试结果和业务规则判断是否可以合并。'}
+                  </p>
+                ) : openIssueCountInReview === 0 && (
+                  <ZeroIssueCelebration message="本次报告中列出的已知问题均已处理。" />
                 )}
 
                 <div className="space-y-3">
