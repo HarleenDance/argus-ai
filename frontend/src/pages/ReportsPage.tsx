@@ -529,6 +529,7 @@ export const ReportsPage: React.FC = () => {
             {/* Conclusion Card or Failure Alert */}
             {activeDetail.status === 'completed' && <ReviewConclusionCard review={activeDetail} />}
 
+            {activeDetail.engineering?.use_memory&&<p className="text-sm">历史线索 · {activeDetail.engineering.matches?.map(m=>m.path+' ('+m.reason+')').join(' · ')||'无匹配'}</p>}
             {activeDetail.verification_trace && <VerificationPanel trace={activeDetail.verification_trace} />}
             {view === 'user' && activeDetail.status === 'completed' && activeDetail.repo_name &&
               <MissedIssueControl key={activeDetail.id} review={activeDetail} reload={loadDetail}/>}

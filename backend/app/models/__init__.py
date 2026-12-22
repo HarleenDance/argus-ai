@@ -4,6 +4,7 @@ from app.models.agent import AgentProfile
 from app.models.autofix import IssueAutoFix
 from app.models.chat import ChatMessage, ChatSession
 from app.models.deployment import Deployment
+from app.models.engineering import DefectMemory
 from app.models.eval import EvalCase, EvalRun
 from app.models.instruction import Instruction
 from app.models.knowledge import TeamKnowledge

@@ -162,11 +162,14 @@ async def create_review(
         )
 
     options = None
+    if payload.use_memory and not (payload.repo_name or '').strip():
+        raise HTTPException(422, '启用缺陷记忆需要仓库名称')
     if payload.verification:
         from app.services.verification import prepare_options
         options = await prepare_options(db, owner_id, payload.verification)
 
     review = Review(
+        engineering={"use_memory": True} if payload.use_memory else None,
         verification_options=options,
         owner_id=owner_id,
         title=clean_title[:255],
@@ -332,6 +335,7 @@ async def get_review_detail(
         **summary_data.model_dump(),
         raw_diff=review.raw_diff,
         processed_diff=review.processed_diff,
+        engineering=review.engineering,
         verification_trace=review.verification_trace,
         missed_issue_at=review.missed_issue_at,
         issues=issue_items,
@@ -395,6 +399,7 @@ async def rerun_review(
     review.status = "pending"
     review.verdict = None
     # Re-running a historical report must not silently resend code to a second provider.
+    review.engineering = None
     review.verification_options = None
     review.verification_trace = None
     review.score = None
@@ -497,6 +502,7 @@ async def manual_review(
         **summary_data.model_dump(),
         raw_diff=review.raw_diff,
         processed_diff=review.processed_diff,
+        engineering=review.engineering,
         verification_trace=review.verification_trace,
         missed_issue_at=review.missed_issue_at,
         issues=issue_items,

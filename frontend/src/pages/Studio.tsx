@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {request} from '../lib/api';
 import {Network} from 'lucide-react';
 
@@ -9,7 +9,7 @@ export type SymbolNode={id:string;name:string;path:string;line:number;code:strin
 export type Graph={snapshot:string;nodes:SymbolNode[];edges:{from:string;to:string;line:number;kind:string}[];skipped:string[];ambiguous:number};
 export const post=<T,>(path:string,data:unknown)=>request<T>('/api/studio/'+path,{method:'POST',body:JSON.stringify(data)});
 type Impact={warnings:string[];rows:{id:string;via:Graph['edges'];changed_line:number;inferred:boolean}[]};
-const tabs=['代码图谱'];
+const tabs=['代码图谱','缺陷记忆'];
 export function Studio(){
   const [tab,choose]=useState(tabs[0]);
   const [folder,setFolder]=useState('');
@@ -43,6 +43,7 @@ export function Studio(){
   return <main className="mx-auto max-w-7xl space-y-5 text-sm text-slate-700 dark:text-zinc-200">
     <h1 className="flex items-center gap-3 text-2xl font-bold"><Network className="text-indigo-500"/>质量工作台</h1>
     <div className="flex flex-wrap gap-2">{tabs.map(t=><button key={t} className={t===tab?action:field} onClick={()=>choose(t)}>{t}</button>)}</div>
+    {tab===tabs[1]&&<Memories path={current?.path||''}/>}
     {tab===tabs[0]&&<>
       <div className={panel+' flex flex-wrap items-center gap-3'}>
         <input className={field+' flex-1'} disabled={busy} placeholder="工作区目录，例如 orders" value={folder} onChange={e=>{setFolder(e.target.value);set(undefined)}}/>
@@ -77,9 +78,47 @@ export function Studio(){
                 {current.tables.length>0&&<p>SQL 表线索 · {current.tables.join(' / ')}</p>}
               </div>{links(false)}</div>
             <p className="break-all font-mono">{current.path}:{current.line}</p>
+            <button className={field} onClick={()=>choose(tabs[1])}>查看或登记此文件的历史缺陷</button>
             <pre className="overflow-auto rounded-xl bg-slate-950 p-4 text-xs leading-6 text-teal-200">{current.code}</pre>
           </section>}
         </div></>}
     </>}
   </main>
+}
+
+type Defect={repo:string;path:string;cause:string;remedy:string;active:boolean;days:number;id?:string;expires?:string};
+function Memories({path}:{path:string}){
+  const initial={repo:'',path,cause:'',remedy:'',active:true,days:90};
+  const [draft,set]=useState<Defect>(initial);
+  const [rows,list]=useState<Defect[]>([]);
+  const [error,fail]=useState('');
+  const [busy,wait]=useState(false);
+  async function refresh(){
+    try{list(await request<Defect[]>('/api/studio/memories'))}catch(e){fail((e as Error).message)}
+  }
+  useEffect(()=>{void refresh()},[]);
+  async function save(){
+    wait(true);fail('');
+    try{await post('memories',draft);set({...initial,repo:draft.repo});await refresh()}
+    catch(e){fail((e as Error).message)}finally{wait(false)}
+  }
+  return <div className="grid gap-4 md:grid-cols-2">
+    <div className={panel+' space-y-3'}>
+      <h2 className="font-bold">{draft.id?'更正缺陷记忆':'登记已确认的根因'}</h2>
+      <p>仅本人、同仓库、有效期内的记录参与匹配。请勿填写凭据或隐私数据。</p>
+      {(['repo','path','cause','remedy'] as const).map((key,i)=><textarea rows={i<2?1:3} key={key} className={field+' w-full'} placeholder={['仓库名，与新审查一致','文件相对路径','人工确认的根因，含关键函数名','修复办法与复现条件'][i]} value={draft[key]} onChange={e=>set({...draft,[key]:e.target.value})}/>)}
+      <div className="flex flex-wrap items-center gap-3"><label>保存后有效 <input type="number" className={field+' w-20'} min={1} max={365} value={draft.days} onChange={e=>set({...draft,days:Number(e.target.value)})}/> 天</label>
+        <label><input type="checkbox" checked={draft.active} onChange={e=>set({...draft,active:e.target.checked})}/> 启用</label>
+        <button className={action} disabled={busy} onClick={save}>确认保存</button>
+        {draft.id&&<button className={field} onClick={()=>set(initial)}>取消编辑</button>}
+      </div>{error&&<p role="alert">{error}</p>}
+    </div>
+    <div className="space-y-3">
+      <p>个人记录 · 点击更正或停用{path?' · '+path+' 优先':''}</p>
+      {rows.slice().sort((a,b)=>Number(b.path===path)-Number(a.path===path)).map(m=><button key={m.id} className={panel+' w-full break-words text-left'} onClick={()=>set({...m,days:90})}>
+        <b>{m.repo} · {m.path}</b><p>{m.cause}</p><p className="text-teal-600">{m.remedy}</p>
+        <small>{!m.active?'已停用':Date.parse(m.expires!)<=Date.now()?'已到期':'有效至 '+new Date(m.expires!).toLocaleDateString()}</small>
+      </button>)}
+    </div>
+  </div>
 }

@@ -91,6 +91,7 @@ export const NewReviewModal: React.FC<NewReviewModalProps> = ({ open, onClose, o
   const [repoName, setRepoName] = useState('acme/service-backend');
   const [branch, setBranch] = useState('main');
   const [idempotencyKey, setIdempotencyKey] = useState(() => generateIdempotencyKey());
+  const [memory,enableMemory]=useState(false);
   const [verification, setVerification] = useState<VerificationOptions>();
   const [rawDiff, setRawDiff] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -144,6 +145,7 @@ export const NewReviewModal: React.FC<NewReviewModalProps> = ({ open, onClose, o
         branch: branch.trim() || undefined,
         idempotency_key: idempotencyKey.trim() || undefined,
         raw_diff: rawDiff,
+        use_memory:memory,
         verification,
       });
 
@@ -345,6 +347,7 @@ export const NewReviewModal: React.FC<NewReviewModalProps> = ({ open, onClose, o
             )}
           </div>
 
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={memory} onChange={e=>enableMemory(e.target.checked)}/>匹配本仓库已确认的缺陷记忆，最多发送三条给主审模型</label>
           <VerificationSetup value={verification} onChange={setVerification} />
 
           <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 pt-4 dark:border-zinc-800">

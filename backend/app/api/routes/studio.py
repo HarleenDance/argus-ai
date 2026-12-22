@@ -1,6 +1,10 @@
 """Quality engineering workspace. Request scope always stays with the caller."""
 import asyncio
 from uuid import UUID
+from datetime import timedelta
+from app.db.base import utcnow
+from app.models.engineering import DefectMemory as Memory
+from app.services.review_context import SECRET
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -35,3 +39,44 @@ async def analyze(payload: Changes, scope: ViewScope = Depends(resolve_view_scop
     if digest != payload.snapshot:
         raise HTTPException(409, "工作区已变化，请重新构建图谱")
     return await asyncio.to_thread(impact, files, payload.diff)
+
+
+class Defect(BaseModel):
+    id: UUID | None = None
+    repo: str = Field(min_length=1, max_length=255)
+    path: str = Field(min_length=1, max_length=512)
+    cause: str = Field(min_length=1, max_length=700)
+    remedy: str = Field(min_length=1, max_length=700)
+    days: int = Field(ge=1, le=365)
+    active: bool = True
+
+
+def as_defect(m):
+    return {k:getattr(m,k) for k in ("id","repo","path","cause","remedy","expires","active")}
+
+
+@router.get("/memories")
+async def list_defects(scope: ViewScope = Depends(resolve_view_scope), db: AsyncSession = Depends(get_db)):
+    rows = await db.scalars(select(Memory).where(Memory.owner_id == scope.user.id).order_by(Memory.updated.desc()))
+    return [as_defect(m) for m in rows]
+
+
+@router.post("/memories")
+async def save_defect(payload: Defect, scope: ViewScope = Depends(resolve_view_scope), db: AsyncSession = Depends(get_db)):
+    owner = scope.user.id
+    item = Memory(owner_id=owner)
+    if payload.id:
+        item = await db.get(Memory, payload.id)
+        if not item or item.owner_id != owner:
+            raise HTTPException(404, "未找到记录")
+    for key in ("repo", "path", "cause", "remedy"):
+        value = getattr(payload, key).strip()
+        if not value or "\x00" in value or SECRET.search(value):
+            raise HTTPException(422, "请填写完整并移除疑似密钥")
+        setattr(item, key, value)
+    item.active = payload.active
+    item.expires = utcnow() + timedelta(days=payload.days)
+    db.add(item)
+    await db.commit()
+    await db.refresh(item)
+    return as_defect(item)

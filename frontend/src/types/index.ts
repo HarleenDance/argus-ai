@@ -203,6 +203,7 @@ export interface VerificationTrace {
 }
 
 export interface ReviewDetail extends ReviewSummary {
+  engineering?: {use_memory?:boolean;matches?:{id:string;path:string;reason:string}[]} | null;
   verification_trace?: VerificationTrace | null;
   missed_issue_at?: string | null;
   raw_diff?: string;
@@ -211,6 +212,7 @@ export interface ReviewDetail extends ReviewSummary {
 }
 
 export interface CreateReviewPayload {
+  use_memory?: boolean;
   verification?: VerificationOptions;
   title?: string;
   raw_diff: string;

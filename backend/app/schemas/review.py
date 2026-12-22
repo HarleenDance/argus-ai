@@ -39,6 +39,7 @@ class ReviewCreateRequest(BaseModel):
     """Payload for creating a manual diff review."""
 
     title: str | None = Field(default=None, max_length=255)
+    use_memory: bool = False
     verification: VerificationOptions | None = None
     raw_diff: str = Field(..., min_length=1)
     repo_name: str | None = Field(default=None, max_length=255)
@@ -121,6 +122,7 @@ class MissedIssueFeedback(BaseModel):
 class ReviewDetail(ReviewSummary):
     """Full review detail including diffs and detected issues."""
 
+    engineering: dict | None = None
     verification_trace: dict | None = None
     missed_issue_at: datetime | None = None
     raw_diff: str

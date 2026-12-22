@@ -61,6 +61,7 @@ class Review(Base):
     pr_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     idempotency_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     missed_issue_at: Mapped[datetime | None] = mapped_column(TZDateTime(), nullable=True)
+    engineering: Mapped[dict | None] = mapped_column(JSONType, nullable=True)
     verification_options: Mapped[dict | None] = mapped_column(JSONType, nullable=True)
     verification_trace: Mapped[dict | None] = mapped_column(JSONType, nullable=True)
     raw_diff: Mapped[str] = mapped_column(Text, nullable=False)

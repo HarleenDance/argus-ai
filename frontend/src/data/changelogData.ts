@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.38.0';
+export const CURRENT_VERSION = 'v0.39.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.39.0',
+    title: '可更正、会过期的个人缺陷记忆',
+    date: '2026-12-22',
+    isMajor: false,
+    isLive: true,
+    summary: '按仓库保存人工确认的根因，支持更正、停用和有效期设置。',
+    items: [{ type: 'feat', text: '新审查按需召回至多三条历史线索，在报告中标注匹配依据。', pr: 'review' }],
+  },
   {
     version: 'v0.38.0',
     title: '沿变更行分析接口影响并推荐测试',
