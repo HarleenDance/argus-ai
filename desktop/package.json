@@ -1,6 +1,6 @@
 {
   "name": "argus-ai-desktop",
-  "version": "0.37.0",
+  "version": "0.38.0",
   "description": "Argus AI 桌面启动器（Electron 壳：自动拉起 Docker 服务并加载平台）",
   "main": "electron/main.js",
   "private": true,

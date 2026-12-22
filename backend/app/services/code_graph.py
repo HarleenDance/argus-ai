@@ -120,3 +120,55 @@ def graph(files):
             if len(edges) > 6000:
                 raise HTTPException(422, "关系超过 6000 条，请缩小目录")
     return dict(nodes=nodes, edges=edges, skipped=skipped, ambiguous=ambiguous)
+
+
+def impact(files, diff):
+    """Reverse reachability with a shortest witness per symbol and explicit blind spots."""
+    from collections import deque
+    from app.services.diff_processor import process_diff
+    from app.services.review_context import matches_hunks
+
+    data = graph(files)
+    parsed = process_diff(diff, max_chars=len(diff))
+    warnings = [f"{p} · 忽略文件" for p in parsed.ignored_files]
+    seeds = {}
+    by_path = defaultdict(list)
+    for node in data["nodes"]:
+        by_path[node["path"]].append(node)
+    for section in parsed.kept_files:
+        path = section.file_path
+        if not matches_hunks(files.get(path, "").splitlines(), section.raw_section):
+            warnings.append(f"{path} · 无法核对改后快照")
+            continue
+        lines = {n for n, _ in section.added_lines}
+        covered = set()
+        for item in by_path[path]:
+            hits = {n for n in lines if item["line"] <= n <= item["end"]}
+            if hits:
+                seeds[item["id"]] = min(hits)
+                covered |= hits
+        if not lines or lines - covered:
+            warnings.append(f"{path} · 包含删除或符号范围外变更，请核对文件级影响")
+        if any(s.startswith("-") and not s.startswith("--- ") for s in section.raw_section.splitlines()):
+            warnings.append(f"{path} · 删除行的旧调用关系需要人工核对")
+    if not parsed.kept_files:
+        warnings.append("没有可分析的 unified diff")
+    parents = defaultdict(list)
+    for edge in data["edges"]:
+        parents[edge["to"]].append(edge)
+    todo = deque((key, [], line) for key, line in seeds.items())
+    seen = set(seeds)
+    rows = []
+    while todo:
+        key, via, line = todo.popleft()
+        rows.append({"id": key, "via": via, "changed_line": line,
+                     "inferred": any(e["kind"] == "name" for e in via)})
+        for edge in parents[key]:
+            if edge["from"] in seen:
+                continue
+            if len(via) >= 6:
+                warnings.append("调用链超过六层，结果已截断")
+                continue
+            seen.add(edge["from"])
+            todo.append((edge["from"], [edge, *via], line))
+    return {"rows": rows, "warnings": list(dict.fromkeys(warnings))}

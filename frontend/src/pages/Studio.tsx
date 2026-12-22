@@ -8,18 +8,26 @@ export const panel='rounded-xl border border-slate-200 bg-white p-4 dark:border-
 export type SymbolNode={id:string;name:string;path:string;line:number;code:string;routes:string[];tables:string[];test:boolean};
 export type Graph={snapshot:string;nodes:SymbolNode[];edges:{from:string;to:string;line:number;kind:string}[];skipped:string[];ambiguous:number};
 export const post=<T,>(path:string,data:unknown)=>request<T>('/api/studio/'+path,{method:'POST',body:JSON.stringify(data)});
+type Impact={warnings:string[];rows:{id:string;via:Graph['edges'];changed_line:number;inferred:boolean}[]};
 const tabs=['代码图谱'];
 export function Studio(){
   const [tab,choose]=useState(tabs[0]);
   const [folder,setFolder]=useState('');
   const [data,set]=useState<Graph>();
+  const [diff,edit]=useState('');
+  const [affected,show]=useState<Impact>();
+  async function analyze(){
+    setBusy(true);fail('');show(undefined);
+    try{show(await post<Impact>('impact',{folder,diff,snapshot:data?.snapshot}))}
+    catch(e){fail((e as Error).message)}finally{setBusy(false)}
+  }
   const [selected,select]=useState('');
   const [filter,find]=useState('');
   const [error,fail]=useState('');
   const [busy,setBusy]=useState(false);
   const nodes=data?.nodes||[], current=nodes.find(n=>n.id===selected);
   async function load(){
-    setBusy(true); fail(''); set(undefined);
+    setBusy(true); fail(''); set(undefined); show(undefined);
     try{const g=await post<Graph>('graph',{folder});set(g);select(g.nodes[0]?.id||'');find('')}
     catch(e){fail((e as Error).message)} finally{setBusy(false)}
   }
@@ -44,6 +52,18 @@ export function Studio(){
       {error&&<p role="alert">{error}</p>}
       {data&&<><p className="font-mono">{nodes.length} 个符号 · {data.edges.length} 处调用 · 略过 {data.skipped.length} 个文件与 {data.ambiguous} 处歧义 · {data.snapshot.slice(0,12)}</p>
         {data.skipped.length>0&&<details><summary>查看略过的文件</summary>{data.skipped.join(' · ')}</details>}
+        <details className={panel}><summary className="cursor-pointer font-semibold">变更影响分析 · 从改动行追踪接口与测试</summary>
+          <textarea className={field+' my-3 w-full font-mono text-xs'} rows={5} value={diff} disabled={busy} placeholder="粘贴 unified diff，路径相对于目录，工作区应为修改后的版本" onChange={e=>{edit(e.target.value);show(undefined)}}/>
+          <button className={action} disabled={busy||!diff.trim()} onClick={analyze}>分析影响</button>
+          {affected&&<div className="mt-3 space-y-2">
+            {affected.warnings.map(w=><p className="text-amber-600" key={w}>{w}</p>)}
+            <p>{affected.rows.length} 个候选符号 · 最多追踪六层 · {affected.rows.filter(r=>nodes.find(n=>n.id===r.id)?.test).length} 个建议复跑测试。结果不代表实际覆盖率。</p>
+            {affected.rows.map(r=>{const n=nodes.find(n=>n.id===r.id);return n&&<button className={field+' block w-full break-all text-left hover:border-indigo-400'} key={r.id} onClick={()=>select(n.id)}>
+              <b>{n.test?'建议复跑':n.routes.length?'接口 '+n.routes.join(' '):r.via.length?'调用方':'直接改动'} · {n.name}</b> · {r.inferred?'含同名推测':'静态定位'}
+              <span className="block text-xs opacity-75">{r.via.map(e=>e.from+' (调用行 '+e.line+') → ')}{r.via[r.via.length-1]?.to||n.id} · 修改行 {r.changed_line}</span>
+            </button>})}
+          </div>}
+        </details>
         <div className="grid gap-4 lg:grid-cols-[245px_minmax(0,1fr)]">
           <aside className={panel+' max-h-[550px] overflow-auto'}>
             <input className={field+' mb-3 w-full'} placeholder="筛选函数或路径" value={filter} onChange={e=>find(e.target.value)}/>

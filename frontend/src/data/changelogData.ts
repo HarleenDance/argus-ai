@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.37.0';
+export const CURRENT_VERSION = 'v0.38.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.38.0',
+    title: '沿变更行分析接口影响并推荐测试',
+    date: '2026-12-22',
+    isMajor: false,
+    isLive: true,
+    summary: '校验改后快照并沿调用方反向追踪，逐条列出行号与路径。',
+    items: [{ type: 'feat', text: '检测循环，显式提示纯删除、歧义推测和六层上限。', pr: 'review' }],
+  },
   {
     version: 'v0.37.0',
     title: '多语言代码图谱与调用链浏览',
