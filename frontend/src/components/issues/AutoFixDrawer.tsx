@@ -1,3 +1,4 @@
+import { PatchCheck } from './PatchCheck';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BadgeCheck,
@@ -268,7 +269,7 @@ export const AutoFixDrawer: React.FC<AutoFixDrawerProps> = ({
               </p>
               <p className="mt-1 max-w-sm text-xs leading-relaxed text-slate-500 dark:text-zinc-400">
                 AI 将读取问题上下文（优先匹配工作区中的同名文件）生成修复代码，
-                人工审核通过后可一键写回工作区并自动关闭该问题。
+                审核通过后可写回工作区。只有完整文件通过修复验证才自动关闭问题。
               </p>
               <button
                 type="button"
@@ -430,6 +431,8 @@ export const AutoFixDrawer: React.FC<AutoFixDrawerProps> = ({
                 </pre>
               </div>
 
+              {!fix.applied_at && fix.context_mode === 'full_file' && issue.file_path.endsWith('.py') &&
+                <PatchCheck key={fix.completed_at} fix={fix} update={setFix}/>}
               {/* Human review gate (v0.19.0) */}
               {!fix.applied_at && (
                 <div
@@ -553,7 +556,7 @@ export const AutoFixDrawer: React.FC<AutoFixDrawerProps> = ({
                       {appliedInfo.created ? 'autofix/' : ''}
                       {appliedInfo.filename}
                     </span>
-                    ，该问题已自动标记为已处理。
+                    {fix.validation?.state === 'verified' ? '，回归验证通过，已处理。' : '，尚未通过验证，问题状态不变。'}
                   </span>
                 </div>
               )}

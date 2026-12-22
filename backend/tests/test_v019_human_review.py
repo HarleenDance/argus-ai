@@ -111,7 +111,7 @@ async def test_autofix_review_gate_before_apply(client: httpx.AsyncClient) -> No
     assert applied.status_code == 200, applied.text
     body = applied.json()
     assert body["created"] is True
-    assert body["issue"]["status"] == "resolved"
+    assert body["issue"]["status"] == "open"
 
     # Once applied, further review attempts 409 (verdict is frozen).
     late = await client.post(

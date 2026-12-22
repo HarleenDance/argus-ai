@@ -399,6 +399,7 @@ async def generate_issue_auto_fix(
     else:
         fix.status = "pending"
         fix.context_mode = "snippet"
+        fix.validation = None
         fix.patch_code = None
         fix.explanation = None
         fix.confidence = None
@@ -429,6 +430,19 @@ async def get_issue_auto_fix(
     await _get_issue_or_404(db, issue_id, scope)
     fix = await _get_fix_or_404(db, issue_id)
     return IssueAutoFixResponse(fix=IssueAutoFixItem.model_validate(fix))
+
+
+from app.services.fix_validation import ValidationInput, validate_patch
+
+
+@router.post("/{issue_id}/auto-fix/verify")
+async def verify_issue_patch(issue_id: UUID, payload: ValidationInput,
+                             scope: ViewScope = Depends(resolve_view_scope), db: AsyncSession = Depends(get_db)):
+    issue = await _get_issue_or_404(db, issue_id, scope)
+    if issue.owner_id != scope.user.id:
+        raise HTTPException(403, "仅本人可发起修复验证")
+    fix = await _get_fix_or_404(db, issue_id)
+    return await validate_patch(db, issue, fix, payload)
 
 
 @router.post("/{issue_id}/auto-fix/review", response_model=IssueAutoFixReviewResponse)

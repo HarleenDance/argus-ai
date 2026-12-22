@@ -312,6 +312,8 @@ export type AutoFixContextMode = 'full_file' | 'snippet';
 export type AutoFixReviewStatus = 'unreviewed' | 'approved' | 'rejected';
 
 export interface IssueAutoFix {
+  validation?: {state: string; regression?: string; existing?: string; prior?: unknown;
+    results?: {stage:string; status:string; ms:number; output:string}[]} | null;
   id: string;
   issue_id: string;
   status: AutoFixStatus;

@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from sqlalchemy import Boolean, ForeignKey, String, Text, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.db.base import Base, TZDateTime, utcnow
+from app.db.base import JSONType, Base, TZDateTime, utcnow
 
 
 class IssueAutoFix(Base):
@@ -50,6 +50,7 @@ class IssueAutoFix(Base):
         default="snippet",
         server_default="snippet",
     )
+    validation: Mapped[dict | None] = mapped_column(JSONType, nullable=True)
     patch_code: Mapped[str | None] = mapped_column(Text, nullable=True)
     explanation: Mapped[str | None] = mapped_column(Text, nullable=True)
     confidence: Mapped[str | None] = mapped_column(String(16), nullable=True)

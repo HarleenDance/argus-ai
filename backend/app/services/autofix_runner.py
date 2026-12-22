@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import asyncio
+from fastapi import HTTPException
 import logging
 import time
 from decimal import Decimal
@@ -85,7 +87,18 @@ async def find_workspace_file(
         full = f"{row.path}/{row.filename}" if row.path else row.filename
         if full == posix:
             return row
-    return rows[0]
+    return rows[0] if len(rows) == 1 and not rows[0].path else None
+
+
+def fingerprint(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def check_source(fix, target):
+    meta = fix.validation or {}
+    if (not target or meta.get("source_id") != str(target.id)
+            or meta.get("source_hash") != fingerprint(target.content)):
+        raise HTTPException(409, "原文件已变更或缺少版本记录，请重新生成补丁")
 
 
 async def run_autofix_task(
@@ -125,7 +138,7 @@ async def run_autofix_task(
             suggestion = issue.suggestion
 
             workspace_file = await find_workspace_file(session, owner_id, file_path)
-            if workspace_file is not None and (workspace_file.content or "").strip():
+            if workspace_file is not None and (workspace_file.content or "").strip() and len(workspace_file.content) <= _CONTEXT_SIZE_LIMIT:
                 context_mode = "full_file"
                 context_code = workspace_file.content[:_CONTEXT_SIZE_LIMIT]
                 language = workspace_file.language
@@ -136,6 +149,8 @@ async def run_autofix_task(
 
             fix.status = "running"
             fix.context_mode = context_mode
+            fix.validation = ({"state": "unverified", "source_id": str(workspace_file.id),
+                               "source_hash": fingerprint(context_code)} if context_mode == "full_file" else None)
             fix.error_message = None
             await session.commit()
 
@@ -299,7 +314,10 @@ async def apply_autofix_patch(
     created = False
 
     target = await find_workspace_file(db, issue.owner_id, issue.file_path)
-    if target is not None and fix.context_mode == "full_file":
+    if fix.context_mode == "full_file":
+        if target is not None:
+            await db.refresh(target, with_for_update=True)
+        check_source(fix, target)
         target.content = patch
         target.updated_at = utcnow()
     else:
@@ -317,8 +335,12 @@ async def apply_autofix_patch(
     await db.flush()  # materialize target.id for applied_file_id
     fix.applied_at = utcnow()
     fix.applied_file_id = target.id
-    issue.status = "resolved"
-    issue.resolved_at = utcnow()
+    meta = fix.validation or {}
+    verified = (not created and meta.get("state") == "verified"
+                and meta.get("patch_hash") == fingerprint(patch))
+    if verified:
+        issue.status = "resolved"
+        issue.resolved_at = utcnow()
 
     add_notification(
         db,
@@ -327,7 +349,7 @@ async def apply_autofix_patch(
         title=f"AI 修复已应用：{issue.title}"[:255],
         body=(
             f"已写入工作区文件 {'autofix/' + basename if created else issue.file_path}"
-            f"（问题自动标记为已处理）"
+            + ("（回归测试通过，已处理）" if verified else "（仅写入，问题状态不变）")
         ),
         source="autofix",
     )

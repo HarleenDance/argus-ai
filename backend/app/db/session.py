@@ -152,6 +152,7 @@ def _add_missing_autofix_columns(conn: Connection) -> None:
         conn,
         "issue_auto_fixes",
         [
+            ("validation", "JSON" if dialect == "sqlite" else "JSONB"),
             ("review_status", "VARCHAR(32) NOT NULL DEFAULT 'unreviewed'"),
             ("review_comment", "TEXT"),
             (

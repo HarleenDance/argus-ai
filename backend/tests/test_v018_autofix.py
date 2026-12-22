@@ -104,13 +104,13 @@ async def test_autofix_fallback_generate_poll_apply(client: httpx.AsyncClient) -
     )
     assert approved.status_code == 200
 
-    # Apply writes a new autofix/ workspace file and resolves the issue.
+    # Apply writes a new autofix/ workspace file and preserves the open issue.
     applied = await client.post(f"/api/issues/{issue_id}/auto-fix/apply", headers=headers)
     assert applied.status_code == 200, applied.text
     body = applied.json()
     assert body["created"] is True
     assert body["filename"] == "pay.py"
-    assert body["issue"]["status"] == "resolved"
+    assert body["issue"]["status"] == "open"
     assert body["fix"]["applied_at"] is not None
 
     files = (await client.get("/api/workspace/files", headers=headers)).json()["items"]
@@ -124,10 +124,10 @@ async def test_autofix_fallback_generate_poll_apply(client: httpx.AsyncClient) -
     assert again.json()["created"] is False
     assert again.json()["file_id"] == body["file_id"]
 
-    # Issue is resolved in the issue center.
+    # Unverified snippet is not evidence of resolution.
     issues = (await client.get("/api/issues", headers=headers)).json()["items"]
     row = [i for i in issues if i["id"] == str(issue_id)][0]
-    assert row["status"] == "resolved"
+    assert row["status"] == "open"
 
     # Completion + application notifications exist.
     notifications = (await client.get("/api/notifications", headers=headers)).json()["items"]

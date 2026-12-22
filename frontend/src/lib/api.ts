@@ -269,7 +269,7 @@ interface RequestOptions extends RequestInit {
   viewAttempt?: ViewMode;
 }
 
-async function request<T>(url: string, options: RequestOptions = {}): Promise<T> {
+export async function request<T>(url: string, options: RequestOptions = {}): Promise<T> {
   const { skipAuthRedirect = false, viewAttempt, headers, ...fetchOptions } = options;
   const token = getStoredToken();
 

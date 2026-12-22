@@ -103,6 +103,7 @@ class IssueAutoFixItem(BaseModel):
     issue_id: UUID
     status: AutoFixStatusType
     context_mode: AutoFixContextModeType
+    validation: dict | None = None
     patch_code: str | None = None
     explanation: str | None = None
     confidence: AutoFixConfidenceType | None = None

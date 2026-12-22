@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.35.0';
+export const CURRENT_VERSION = 'v0.36.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.36.0',
+    title: '修复后复跑测试，区分写入和真正解决',
+    date: '2026-12-22',
+    isMajor: false,
+    isLive: true,
+    summary: '完整 Python 文件可起草复现测试、隔离比较补丁前后及已有测试，允许一次失败重试。原文件变更会阻止过期补丁覆盖。',
+    items: [{ type: 'feat', text: '自动关闭需验证通过并人工批准。片段或未验证补丁写入后保留问题状态。自动新增可空 validation 字段。', pr: 'review' }],
+  },
   {
     version: 'v0.35.0',
     title: '修正未检出争议时的判断，增加抽检与漏报反馈',
