@@ -37,6 +37,7 @@ from app.schemas.issue import (
     SeverityType,
 )
 from app.schemas.validators import reject_null_bytes
+from app.services.fix_validation import ValidationInput, validate_patch
 from app.services.autofix_runner import apply_autofix_patch, launch_autofix_task
 from app.services.review_runner import session_factory_from_db
 
@@ -431,8 +432,6 @@ async def get_issue_auto_fix(
     fix = await _get_fix_or_404(db, issue_id)
     return IssueAutoFixResponse(fix=IssueAutoFixItem.model_validate(fix))
 
-
-from app.services.fix_validation import ValidationInput, validate_patch
 
 
 @router.post("/{issue_id}/auto-fix/verify")

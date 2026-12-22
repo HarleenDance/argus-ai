@@ -177,7 +177,7 @@ async def run_review_task(
             knowledge_context = ""
             try:
                 async with factory() as k_session:
-                    knowledge_context = "" if engineering.get("pr_policy") else await knowledge_service.build_knowledge_context(
+                    knowledge_context = "" if engineering.get("pr_policy") or engineering.get("baseline") else await knowledge_service.build_knowledge_context(
                         k_session, review_owner_id
                     )
             except Exception as exc:  # pragma: no cover - knowledge must never block review
@@ -211,6 +211,9 @@ async def run_review_task(
                 fallback_on_error=False,
             )
 
+        engineering["primary"] = dict(model=llm_res.model,status=llm_res.status,
+            tokens=llm_res.total_tokens,ms=llm_res.latency_ms,usd=float(llm_res.estimated_cost_usd),
+            verdict=llm_res.data.verdict,issues=len(llm_res.data.issues),fallback=llm_res.is_fallback)
         verification = None
         review_output = llm_res.data
         if options and review_owner_id:

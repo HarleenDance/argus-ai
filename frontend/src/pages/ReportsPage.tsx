@@ -1,3 +1,4 @@
+import { Replay } from '../components/reviews/Replay';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
@@ -529,6 +530,7 @@ export const ReportsPage: React.FC = () => {
             {/* Conclusion Card or Failure Alert */}
             {activeDetail.status === 'completed' && <ReviewConclusionCard review={activeDetail} />}
 
+            {activeDetail.status==='completed'&&<Replay key={activeDetail.id} report={activeDetail} personal={view==='user'}/>}
             {activeDetail.engineering?.route&&<div className="rounded-lg bg-indigo-50 p-3 text-sm dark:bg-indigo-950">
               <b>主审选择 · {activeDetail.engineering.route.model}</b>　{activeDetail.engineering.route.reasons.join('、')}
               {activeDetail.engineering.route.input_estimate&&<p className="text-xs">按约 {activeDetail.engineering.route.input_estimate} 输入和 1000 输出 token 估算主审费用（美元） · 轻量 {activeDetail.engineering.route.economy_usd??'未知'} · 复杂 {activeDetail.engineering.route.complex_usd??'未知'} · 不含额外上下文和复核</p>}

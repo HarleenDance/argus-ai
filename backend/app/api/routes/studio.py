@@ -1,4 +1,5 @@
 """Quality engineering workspace. Request scope always stays with the caller."""
+
 import asyncio
 from uuid import UUID
 from datetime import timedelta
@@ -23,7 +24,9 @@ class Folder(BaseModel):
 
 
 @router.post("/graph")
-async def read_graph(payload: Folder, scope: ViewScope = Depends(resolve_view_scope), db: AsyncSession = Depends(get_db)):
+async def read_graph(
+    payload: Folder, scope: ViewScope = Depends(resolve_view_scope), db: AsyncSession = Depends(get_db)
+):
     files, digest = await snapshot(db, scope.user.id, payload.folder)
     return {"snapshot": digest, **await asyncio.to_thread(graph, files)}
 
@@ -34,7 +37,9 @@ class Changes(Folder):
 
 
 @router.post("/impact")
-async def analyze(payload: Changes, scope: ViewScope = Depends(resolve_view_scope), db: AsyncSession = Depends(get_db)):
+async def analyze(
+    payload: Changes, scope: ViewScope = Depends(resolve_view_scope), db: AsyncSession = Depends(get_db)
+):
     files, digest = await snapshot(db, scope.user.id, payload.folder)
     if digest != payload.snapshot:
         raise HTTPException(409, "工作区已变化，请重新构建图谱")
@@ -52,17 +57,21 @@ class Defect(BaseModel):
 
 
 def as_defect(m):
-    return {k:getattr(m,k) for k in ("id","repo","path","cause","remedy","expires","active")}
+    return {k: getattr(m, k) for k in ("id", "repo", "path", "cause", "remedy", "expires", "active")}
 
 
 @router.get("/memories")
 async def list_defects(scope: ViewScope = Depends(resolve_view_scope), db: AsyncSession = Depends(get_db)):
-    rows = await db.scalars(select(Memory).where(Memory.owner_id == scope.user.id).order_by(Memory.updated.desc()))
+    rows = await db.scalars(
+        select(Memory).where(Memory.owner_id == scope.user.id).order_by(Memory.updated.desc())
+    )
     return [as_defect(m) for m in rows]
 
 
 @router.post("/memories")
-async def save_defect(payload: Defect, scope: ViewScope = Depends(resolve_view_scope), db: AsyncSession = Depends(get_db)):
+async def save_defect(
+    payload: Defect, scope: ViewScope = Depends(resolve_view_scope), db: AsyncSession = Depends(get_db)
+):
     owner = scope.user.id
     item = Memory(owner_id=owner)
     if payload.id:
@@ -90,21 +99,28 @@ class Matrix(Folder):
 @router.get("/requirements")
 async def criteria_source(scope: ViewScope = Depends(resolve_view_scope), db: AsyncSession = Depends(get_db)):
     from app.models.requirement import RequirementTask as Task, Requirement
-    rows = await db.execute(select(Requirement.title, Task.title, Task.acceptance_criteria)
-        .join(Task,Task.requirement_id==Requirement.id)
-        .where(Requirement.owner_id==scope.user.id, Task.owner_id==scope.user.id).limit(300))
-    return [dict(title=f"{title} / {task}",criteria=items) for title,task,items in rows if items]
+
+    rows = await db.execute(
+        select(Requirement.title, Task.title, Task.acceptance_criteria)
+        .join(Task, Task.requirement_id == Requirement.id)
+        .where(Requirement.owner_id == scope.user.id, Task.owner_id == scope.user.id)
+        .limit(300)
+    )
+    return [dict(title=f"{title} / {task}", criteria=items) for title, task, items in rows if items]
 
 
 @router.post("/matrix")
-async def matrix(payload: Matrix, scope: ViewScope = Depends(resolve_view_scope), db: AsyncSession = Depends(get_db)):
+async def matrix(
+    payload: Matrix, scope: ViewScope = Depends(resolve_view_scope), db: AsyncSession = Depends(get_db)
+):
     from app.services.requirements_matrix import candidates, evaluate
-    if any(not s.strip() or len(s)>500 or SECRET.search(s) for s in payload.criteria):
-        raise HTTPException(422,"每条条件限 1–500 字，请移除疑似密钥")
+
+    if any(not s.strip() or len(s) > 500 or SECRET.search(s) for s in payload.criteria):
+        raise HTTPException(422, "每条条件限 1–500 字，请移除疑似密钥")
     files, digest = await snapshot(db, scope.user.id, payload.folder)
     result = await asyncio.to_thread(candidates, files, payload.criteria)
     if payload.snapshot is not None:
         if digest != payload.snapshot:
-            raise HTTPException(409,"快照已变更，请重新预览")
+            raise HTTPException(409, "快照已变更，请重新预览")
         await evaluate(db, scope.user.id, result)
-    return dict(snapshot=digest,**result)
+    return dict(snapshot=digest, **result)

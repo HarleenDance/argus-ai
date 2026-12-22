@@ -1,4 +1,5 @@
 """User-confirmed findings for later reviews."""
+
 import uuid
 from datetime import datetime
 from sqlalchemy import ForeignKey, String

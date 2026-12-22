@@ -45,6 +45,8 @@ class ReviewCreateRequest(BaseModel):
     """Payload for creating a manual diff review."""
 
     title: str | None = Field(default=None, max_length=255)
+    replay_of: UUID | None = None
+    primary_provider_id: UUID | None = None
     routing: Routing | None = None
     use_memory: bool = False
     verification: VerificationOptions | None = None

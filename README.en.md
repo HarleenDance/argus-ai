@@ -6,6 +6,14 @@ Self-hosted code review and delivery tracking for developers and small teams. Pa
 
 ![A local review of the built-in SQL example with one finding and zero model tokens](docs/guide-images/review.png)
 
+## What should I retest after a one-line change?
+
+Open the quality workspace and load the [order example](examples/verification). Follow the caller from the changed function to its HTTP endpoint and a proposed regression test. Static analysis labels name matches and reports snapshot mismatches. The requirements matrix places candidate implementation and test snippets side by side for inspection before an optional model call.
+
+![A local order example with a caller, an endpoint and a test](docs/guide-images/engineering.png)
+
+For a single Python file, reproduce the failure and check the patch in Docker or a separate runner. Existing tests must pass on both versions before an approved patch can automatically close the issue. You can also opt into personal defect recall, price-aware routing and dual reviews for selected GitHub repositories. Replay a report without a model call or run the same diff through another provider in a separate report. [Setup, limits and examples in Chinese](docs/engineering.md).
+
 ## What if both reviewers missed the same issue?
 
 With no findings to compare, agreement is undefined. Opt into evidence review to sample reports with no detected disagreement, including empty reports. The default sample rate is 10%. Confirmed misses tighten checks for the same account and repository for 30 days. [Download the interactive walkthrough in Chinese](https://github.com/HarleenDance/argus-ai/releases/download/v0.35.0/Argus-AI-Consensus-0.35.0.html).

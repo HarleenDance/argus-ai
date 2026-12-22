@@ -190,7 +190,7 @@ export interface VerificationTrace {
   tokens: number;
   estimated_usd: number;
   context?: { status: string; files?: number; snapshot?: string; mismatched_files?: string[]; syntax_errors?: string[] };
-  steps: { stage: string; status: string; model: string; duration_ms: number; tokens?: number }[];
+  steps: { stage: string; status: string; model: string; duration_ms: number; tokens?: number; estimated_usd?:number }[];
   items: {
     title: string; path: string; line?: number; decision: string; origin: string; agreement: boolean;
     questions?: string[]; terms?: string[]; anchor?: CodeCitation; evidence?: CodeCitation[];
@@ -203,7 +203,10 @@ export interface VerificationTrace {
 }
 
 export interface ReviewDetail extends ReviewSummary {
-  engineering?: {route?:{model:string;role:string;reasons:string[];input_estimate?:number;economy_usd?:number|null;complex_usd?:number|null};pr_policy?:boolean;comment?:string;use_memory?:boolean;matches?:{id:string;path:string;reason:string}[]} | null;
+  engineering?: {
+    primary?:{model:string;status:string;tokens:number;ms:number;usd:number;verdict:string;issues:number;fallback:boolean};
+    baseline?:{id:string;model:string;cost:number;ms:number;tokens:number;verdict:string;verified:boolean;fallback:boolean;issues:{path:string;line?:number;title:string}[]};
+    route?:{model:string;role:string;reasons:string[];input_estimate?:number;economy_usd?:number|null;complex_usd?:number|null};pr_policy?:boolean;comment?:string;use_memory?:boolean;matches?:{id:string;path:string;reason:string}[]} | null;
   verification_trace?: VerificationTrace | null;
   missed_issue_at?: string | null;
   raw_diff?: string;
@@ -212,6 +215,8 @@ export interface ReviewDetail extends ReviewSummary {
 }
 
 export interface CreateReviewPayload {
+  replay_of?: string;
+  primary_provider_id?: string;
   routing?: {economy:string;complex:string};
   use_memory?: boolean;
   verification?: VerificationOptions;

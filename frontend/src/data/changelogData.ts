@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.42.0';
+export const CURRENT_VERSION = 'v0.43.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.43.0',
+    title: '审查回放与跨模型对比',
+    date: '2026-12-22',
+    isMajor: false,
+    isLive: true,
+    summary: '逐步查看变更、调用耗时、用量、检索证据与裁定。',
+    items: [{ type: 'feat', text: '重跑保留原报告，在相同变更上新建单模型对比，标注统计口径。', pr: 'review' }],
+  },
   {
     version: 'v0.42.0',
     title: '按复杂度与价格选择主审模型',

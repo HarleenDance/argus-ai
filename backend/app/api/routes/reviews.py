@@ -153,6 +153,10 @@ async def create_review(
                 deduplicated=True,
             )
 
+    baseline = {}
+    if payload.replay_of or payload.primary_provider_id:
+        from app.services.routing import replay
+        baseline = await replay(db, owner_id, payload)
     clean_title = (payload.title or "").strip()
     if not clean_title:
         clean_title = (
@@ -168,7 +172,7 @@ async def create_review(
         from app.services.verification import prepare_options
         options = await prepare_options(db, owner_id, payload.verification)
 
-    engineering = {"use_memory": True} if payload.use_memory else {}
+    engineering = {"use_memory": True} if payload.use_memory else baseline
     if payload.routing:
         from app.services.routing import plan
         engineering["route"] = await plan(db, owner_id, payload)

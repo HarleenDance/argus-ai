@@ -1,4 +1,5 @@
 """Read-only static graph. Name matches deliberately remain hypotheses."""
+
 import ast
 import re
 from collections import defaultdict
@@ -11,18 +12,42 @@ import tree_sitter_go as go
 import tree_sitter_java as java
 import tree_sitter_javascript as js
 
-LANG = {".ts": ts.language_typescript, ".tsx": ts.language_tsx, ".go": go.language,
-        ".java": java.language, ".js": js.language, ".jsx": js.language}
-DEFS = {"function_declaration", "method_declaration", "method_definition", "function_definition",
-        "generator_function_declaration", "constructor_declaration"}
+LANG = {
+    ".ts": ts.language_typescript,
+    ".tsx": ts.language_tsx,
+    ".go": go.language,
+    ".java": java.language,
+    ".js": js.language,
+    ".jsx": js.language,
+}
+DEFS = {
+    "function_declaration",
+    "method_declaration",
+    "method_definition",
+    "function_definition",
+    "generator_function_declaration",
+    "constructor_declaration",
+}
 TABLE = re.compile(r"\b(?:from|join|update|insert\s+into|delete\s+from)\s+([\w.]+)", re.I)
 
 
 def node(path, name, line, end, language, text):
-    return dict(id=f"{path}:{line}:{name}", path=path, name=name, line=line, end=end, language=language,
-                test=bool(re.search(r"(^|/)(tests?/|test_)|(_test|\.test|\.spec)\.", path, re.I)
-                          or name.startswith(("test_", "Test"))),
-                code=text[:700], calls=[], tables=[], routes=[])
+    return dict(
+        id=f"{path}:{line}:{name}",
+        path=path,
+        name=name,
+        line=line,
+        end=end,
+        language=language,
+        test=bool(
+            re.search(r"(^|/)(tests?/|test_)|(_test|\.test|\.spec)\.", path, re.I)
+            or name.startswith(("test_", "Test"))
+        ),
+        code=text[:700],
+        calls=[],
+        tables=[],
+        routes=[],
+    )
 
 
 def python_nodes(path, source):
@@ -32,16 +57,19 @@ def python_nodes(path, source):
     for entry in tree.body:
         if isinstance(entry, ast.ImportFrom) and entry.module:
             for imp in entry.names:
-                base = path.split("/")[:-entry.level] if entry.level else []
+                base = path.split("/")[: -entry.level] if entry.level else []
                 aliases[imp.asname or imp.name] = ("/".join(base + entry.module.split(".")) + ".py", imp.name)
     for fn in ast.walk(tree):
         if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
         start = min([fn.lineno, *(d.lineno for d in fn.decorator_list)])
-        item = node(path, fn.name, start, fn.end_lineno, "py", "\n".join(lines[start-1:fn.end_lineno]))
-        item["routes"] = [ast.unparse(d)[:150] for d in fn.decorator_list
-                          if isinstance(d, ast.Call) and getattr(d.func, "attr", "") in
-                          {"get", "post", "put", "delete", "patch", "route"}]
+        item = node(path, fn.name, start, fn.end_lineno, "py", "\n".join(lines[start - 1 : fn.end_lineno]))
+        item["routes"] = [
+            ast.unparse(d)[:150]
+            for d in fn.decorator_list
+            if isinstance(d, ast.Call)
+            and getattr(d.func, "attr", "") in {"get", "post", "put", "delete", "patch", "route"}
+        ]
         stack = list(fn.body)
         while stack:
             cur = stack.pop()
@@ -69,8 +97,14 @@ def parsed_nodes(path, text, ext):
         if entry.type in DEFS or entry.type == "arrow_function":
             name = (entry.parent if entry.type == "arrow_function" else entry).child_by_field_name("name")
             if name:
-                parent = node(path, name.text.decode(), start, entry.end_point.row+1,
-                              ext[1:], entry.text[:1500].decode(errors="replace"))
+                parent = node(
+                    path,
+                    name.text.decode(),
+                    start,
+                    entry.end_point.row + 1,
+                    ext[1:],
+                    entry.text[:1500].decode(errors="replace"),
+                )
                 yield parent
         elif parent and entry.type in {"call_expression", "method_invocation"}:
             ref = entry.child_by_field_name("function") or entry.child_by_field_name("name")
@@ -108,7 +142,7 @@ def graph(files):
         for name, line, binding in item.pop("calls"):
             target_name = binding[1] if binding else name
             language = item["language"]
-            same = {"js","jsx","ts","tsx"} if language in {"js","jsx","ts","tsx"} else {language}
+            same = {"js", "jsx", "ts", "tsx"} if language in {"js", "jsx", "ts", "tsx"} else {language}
             matches = [n for n in index[target_name] if n["language"] in same]
             local = [n for n in matches if n["path"] == (binding[0] if binding else item["path"])]
             candidates = local if binding or local else matches
@@ -161,8 +195,9 @@ def impact(files, diff):
     rows = []
     while todo:
         key, via, line = todo.popleft()
-        rows.append({"id": key, "via": via, "changed_line": line,
-                     "inferred": any(e["kind"] == "name" for e in via)})
+        rows.append(
+            {"id": key, "via": via, "changed_line": line, "inferred": any(e["kind"] == "name" for e in via)}
+        )
         for edge in parents[key]:
             if edge["from"] in seen:
                 continue
