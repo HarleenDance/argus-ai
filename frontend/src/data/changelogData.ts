@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.36.0';
+export const CURRENT_VERSION = 'v0.37.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.37.0',
+    title: '多语言代码图谱与调用链浏览',
+    date: '2026-12-22',
+    isMajor: false,
+    isLive: true,
+    summary: '质量工作台支持浏览函数、调用方、路由、SQL 表与关联测试。',
+    items: [{ type: 'feat', text: '区分导入与名称匹配，保留歧义与跳过文件提示。', pr: 'review' }],
+  },
   {
     version: 'v0.36.0',
     title: '修复后复跑测试，区分写入和真正解决',

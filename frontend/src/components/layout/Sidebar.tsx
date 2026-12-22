@@ -77,6 +77,7 @@ const ASSIST_NAV: NavItem[] = [
   { to: '/knowledge', label: '团队知识库', testId: 'nav-link-knowledge', icon: Brain },
   { to: '/market', label: '插件市场', testId: 'nav-link-market', icon: Store },
   { to: '/models', label: '模型配置 (BYOK)', testId: 'nav-link-models', icon: Cpu },
+  { to: '/studio', label: '质量工作台', testId: 'nav-studio', icon: Brain },
   { to: '/arena', label: '模型竞技场', testId: 'nav-link-arena', icon: Trophy },
 ];
 

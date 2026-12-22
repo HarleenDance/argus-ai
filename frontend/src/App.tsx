@@ -7,6 +7,7 @@ import { StatusProvider } from './contexts/StatusContext';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { ViewProvider } from './contexts/ViewContext';
 import { AdminUserPage } from './pages/AdminUserPage';
+import { Studio } from './pages/Studio';
 import { ArenaPage } from './pages/ArenaPage';
 import { ChangelogPage } from './pages/ChangelogPage';
 import { SkillCenterPage } from './pages/SkillCenterPage';
@@ -82,6 +83,7 @@ const AppRoutes: React.FC = () => {
         <Route path="daily-reports" element={<DailyReportsPage />} />
         <Route path="instructions" element={<InstructionsPage />} />
         <Route path="sdd" element={<SddFactoryPage />} />
+        <Route path="studio" element={<Studio />} />
         <Route path="arena" element={<ArenaPage />} />
         <Route path="deployments" element={<DeploymentsPage />} />
         <Route path="deployments/:id" element={<DeploymentsPage />} />
