@@ -86,6 +86,7 @@ async def run_review_task(
             review_repo = review.repo_name
             review_branch = review.branch
             review_pr_number = review.pr_number
+            commit_sha = review.commit_sha
             engineering = dict(review.engineering or {})
             options = review.verification_options
 
@@ -171,7 +172,7 @@ async def run_review_task(
             knowledge_context = ""
             try:
                 async with factory() as k_session:
-                    knowledge_context = await knowledge_service.build_knowledge_context(
+                    knowledge_context = "" if engineering.get("pr_policy") else await knowledge_service.build_knowledge_context(
                         k_session, review_owner_id
                     )
             except Exception as exc:  # pragma: no cover - knowledge must never block review
@@ -269,12 +270,19 @@ async def run_review_task(
                 is_fallback=llm_res.is_fallback,
                 preprocessing_notes=list(diff_res.preprocessing_notes),
             )
-            markdown = github_service.format_pr_review_markdown(preview_review, issue_rows)
-            github_comment_posted = await github_service.post_pr_comment(
-                review_repo,
-                review_pr_number,
-                markdown,
-            )
+            publish = True
+            if engineering.get("pr_policy"):
+                from app.services import pr_policy
+                publish = await pr_policy.current(review_repo, review_pr_number, commit_sha)
+                engineering["comment"] = "failed" if publish else "skipped_changed_or_unavailable"
+                markdown = pr_policy.summary(commit_sha, issue_rows, verification.trace if verification else {},
+                                             llm_res.is_fallback, diff_res.diff_truncated)
+            else:
+                markdown = github_service.format_pr_review_markdown(preview_review, issue_rows)
+            if publish:
+                github_comment_posted = await github_service.post_pr_comment(review_repo, review_pr_number, markdown)
+                if github_comment_posted and engineering.get("pr_policy"):
+                    engineering["comment"] = "posted"
 
         duration_ms = max(0, int((time.perf_counter() - t0) * 1000))
         completed_at = utcnow()

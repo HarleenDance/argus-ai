@@ -203,7 +203,7 @@ export interface VerificationTrace {
 }
 
 export interface ReviewDetail extends ReviewSummary {
-  engineering?: {use_memory?:boolean;matches?:{id:string;path:string;reason:string}[]} | null;
+  engineering?: {pr_policy?:boolean;comment?:string;use_memory?:boolean;matches?:{id:string;path:string;reason:string}[]} | null;
   verification_trace?: VerificationTrace | null;
   missed_issue_at?: string | null;
   raw_diff?: string;

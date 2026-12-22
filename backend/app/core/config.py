@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     )
 
     APP_NAME: str = "Argus AI"
-    APP_VERSION: str = "0.40.0"
+    APP_VERSION: str = "0.41.0"
     ENVIRONMENT: str = "development"
 
     DATABASE_URL: str = "postgresql+asyncpg://argus:argus_dev_password@postgres:5432/argus"
@@ -59,6 +59,7 @@ class Settings(BaseSettings):
     # TDD runner; tasks without coverage data trigger a non-blocking warning.
     GATE_COVERAGE_MIN: float = 60.0
 
+    PR_REVIEW_ROUTES: str = ""
     GITHUB_TOKEN: str = ""
     GITHUB_WEBHOOK_SECRET: str = ""
     GITHUB_API_BASE_URL: str = "https://api.github.com"

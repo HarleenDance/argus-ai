@@ -19,7 +19,7 @@ from app.db.session import get_db
 from app.models.review import Review
 from app.schemas.webhook import GitHubWebhookPayload, WebhookAckResponse
 from app.services import github_service
-from app.services import team_ci
+from app.services import team_ci, pr_policy
 from app.services.review_runner import launch_review_task, session_factory_from_db
 
 logger = logging.getLogger(__name__)
@@ -112,6 +112,12 @@ async def handle_github_webhook(
     repo = payload.repository.full_name
     head_sha = (pr.head.sha or "").strip()
     head_ref = (pr.head.ref or "").strip()
+    owner_id, options, route = None, None, None
+    if settings.PR_REVIEW_ROUTES.strip():
+        route = pr_policy.binding(repo,head_sha)
+        if not route:
+            return WebhookAckResponse(status="ignored", message="Repository outside PR review policy")
+        owner_id = route.owner
     idem_key = f"github:{repo}:pr-{pr.number}:{head_sha or action}"
     if len(idem_key) > 255:
         digest = hashlib.sha256(idem_key.encode("utf-8")).hexdigest()[:16]
@@ -120,7 +126,7 @@ async def handle_github_webhook(
     existing = (
         await db.execute(
             select(Review).where(
-                Review.owner_id.is_(None),
+                Review.owner_id == owner_id,
                 Review.idempotency_key == idem_key,
             )
         )
@@ -135,6 +141,11 @@ async def handle_github_webhook(
         )
         return JSONResponse(status_code=status.HTTP_202_ACCEPTED, content=ack.model_dump(mode="json"))
 
+    if route:
+        from app.services.verification import prepare_options
+        if not await pr_policy.current(repo, pr.number, head_sha):
+            raise HTTPException(409, "PR head unavailable or changed")
+        options = await prepare_options(db, owner_id, route.verification)
     raw_diff: str
     fetch_error: str | None = None
     if (settings.GITHUB_TOKEN or "").strip():
@@ -154,8 +165,14 @@ async def handle_github_webhook(
             f"# Branch: {head_ref} | Commit: {head_sha}\n"
         )
 
+    if route:
+        if fetch_error or not raw_diff.strip():
+            raise HTTPException(502, "PR diff unavailable")
+        if not await pr_policy.current(repo, pr.number, head_sha):
+            raise HTTPException(409, "PR head changed while loading diff")
     review = Review(
-        owner_id=None,
+        owner_id=owner_id, verification_options=options,
+        engineering={"pr_policy": True, "comment": "pending" if route.post_comment else "off"} if route else None,
         title=f"PR #{pr.number}: {pr.title}"[:255],
         source="github_webhook",
         repo_name=repo[:255],
@@ -176,7 +193,7 @@ async def handle_github_webhook(
         existing = (
             await db.execute(
                 select(Review).where(
-                    Review.owner_id.is_(None),
+                    Review.owner_id == owner_id,
                     Review.idempotency_key == idem_key,
                 )
             )
@@ -196,7 +213,7 @@ async def handle_github_webhook(
     launch_review_task(
         review.id,
         session_factory=session_factory_from_db(db),
-        post_github_comment=fetch_error is None,
+        post_github_comment=fetch_error is None and (not route or route.post_comment),
         fetch_error=fetch_error,
     )
 

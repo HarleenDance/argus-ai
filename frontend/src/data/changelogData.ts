@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.40.0';
+export const CURRENT_VERSION = 'v0.41.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.41.0',
+    title: 'GitHub PR 按仓库绑定双模型复核',
+    date: '2026-12-22',
+    isMajor: false,
+    isLive: true,
+    summary: '由服务端绑定账号和复核策略，检查 PR 提交版本并去重。',
+    items: [{ type: 'feat', text: '新模式默认只保存站内报告，可显式启用仅含计数的回评。', pr: 'review' }],
+  },
   {
     version: 'v0.40.0',
     title: '验收条件与实现、测试证据矩阵',
