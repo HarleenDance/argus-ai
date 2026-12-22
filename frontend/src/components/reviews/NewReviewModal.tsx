@@ -2,9 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, FileCode2, RefreshCw, Sparkles, X } from 'lucide-react';
 import { useStatus } from '../../contexts/StatusContext';
 import { useView } from '../../contexts/ViewContext';
-import { ApiError, reviewsApi } from '../../lib/api';
+import { ApiError, reviewsApi, llmProvidersApi } from '../../lib/api';
 import { generateIdempotencyKey } from '../../lib/utils';
-import { ReviewSummary, VerificationOptions } from '../../types';
+import { ReviewSummary, VerificationOptions, LLMProvider, CreateReviewPayload } from '../../types';
 import { VerificationSetup } from './VerificationPanel';
 
 interface NewReviewModalProps {
@@ -91,6 +91,8 @@ export const NewReviewModal: React.FC<NewReviewModalProps> = ({ open, onClose, o
   const [repoName, setRepoName] = useState('acme/service-backend');
   const [branch, setBranch] = useState('main');
   const [idempotencyKey, setIdempotencyKey] = useState(() => generateIdempotencyKey());
+  const [routing,route]=useState<CreateReviewPayload['routing']>();
+  const [providers,setProviders]=useState<LLMProvider[]>([]);
   const [memory,enableMemory]=useState(false);
   const [verification, setVerification] = useState<VerificationOptions>();
   const [rawDiff, setRawDiff] = useState('');
@@ -102,7 +104,7 @@ export const NewReviewModal: React.FC<NewReviewModalProps> = ({ open, onClose, o
 
   useEffect(() => {
     if (open) {
-      setVerification(undefined);
+      setVerification(undefined);enableMemory(false);route(undefined);
       setError(null);
       if (rawDiffRef.current === '') {
         setIdempotencyKey(generateIdempotencyKey());
@@ -145,7 +147,7 @@ export const NewReviewModal: React.FC<NewReviewModalProps> = ({ open, onClose, o
         branch: branch.trim() || undefined,
         idempotency_key: idempotencyKey.trim() || undefined,
         raw_diff: rawDiff,
-        use_memory:memory,
+        routing,use_memory:memory,
         verification,
       });
 
@@ -348,6 +350,17 @@ export const NewReviewModal: React.FC<NewReviewModalProps> = ({ open, onClose, o
           </div>
 
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={memory} onChange={e=>enableMemory(e.target.checked)}/>匹配本仓库已确认的缺陷记忆，最多发送三条给主审模型</label>
+          <div className="space-y-2 rounded-xl border border-indigo-200 p-3 text-sm">
+            <label><input type="checkbox" checked={!!routing} onChange={e=>{
+              route(e.target.checked?{economy:'',complex:''}:undefined);
+              if(e.target.checked)llmProvidersApi.list('user').then(r=>setProviders(r.items)).catch(e=>setError(e.message));
+            }}/> 按变更规模、关键词和单价选择主审模型</label>
+            {routing&&<><p className="text-xs">小范围改动且估价更低时选轻量模型。任一单价未知时选复杂任务模型。会向选中的服务发送本次审查输入。</p>
+              {(['economy','complex'] as const).map(k=><select required key={k} className="block w-full rounded border bg-transparent p-2" value={routing[k]} onChange={e=>route({...routing,[k]:e.target.value})}>
+                <option value="">{k==='economy'?'轻量候选':'复杂任务模型'}</option>
+                {providers.map(p=><option value={p.id} key={p.id}>{p.name} · {p.model} · 每百万 token 的输入/输出美元单价 {p.input_cost_per_1m||'未知'} / {p.output_cost_per_1m||'未知'}</option>)}
+              </select>)}</>}
+          </div>
           <VerificationSetup value={verification} onChange={setVerification} />
 
           <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 pt-4 dark:border-zinc-800">

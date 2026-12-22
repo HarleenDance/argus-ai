@@ -203,7 +203,7 @@ export interface VerificationTrace {
 }
 
 export interface ReviewDetail extends ReviewSummary {
-  engineering?: {pr_policy?:boolean;comment?:string;use_memory?:boolean;matches?:{id:string;path:string;reason:string}[]} | null;
+  engineering?: {route?:{model:string;role:string;reasons:string[];input_estimate?:number;economy_usd?:number|null;complex_usd?:number|null};pr_policy?:boolean;comment?:string;use_memory?:boolean;matches?:{id:string;path:string;reason:string}[]} | null;
   verification_trace?: VerificationTrace | null;
   missed_issue_at?: string | null;
   raw_diff?: string;
@@ -212,6 +212,7 @@ export interface ReviewDetail extends ReviewSummary {
 }
 
 export interface CreateReviewPayload {
+  routing?: {economy:string;complex:string};
   use_memory?: boolean;
   verification?: VerificationOptions;
   title?: string;

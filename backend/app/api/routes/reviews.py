@@ -168,8 +168,12 @@ async def create_review(
         from app.services.verification import prepare_options
         options = await prepare_options(db, owner_id, payload.verification)
 
+    engineering = {"use_memory": True} if payload.use_memory else {}
+    if payload.routing:
+        from app.services.routing import plan
+        engineering["route"] = await plan(db, owner_id, payload)
     review = Review(
-        engineering={"use_memory": True} if payload.use_memory else None,
+        engineering=engineering or None,
         verification_options=options,
         owner_id=owner_id,
         title=clean_title[:255],

@@ -529,6 +529,10 @@ export const ReportsPage: React.FC = () => {
             {/* Conclusion Card or Failure Alert */}
             {activeDetail.status === 'completed' && <ReviewConclusionCard review={activeDetail} />}
 
+            {activeDetail.engineering?.route&&<div className="rounded-lg bg-indigo-50 p-3 text-sm dark:bg-indigo-950">
+              <b>主审选择 · {activeDetail.engineering.route.model}</b>　{activeDetail.engineering.route.reasons.join('、')}
+              {activeDetail.engineering.route.input_estimate&&<p className="text-xs">按约 {activeDetail.engineering.route.input_estimate} 输入和 1000 输出 token 估算主审费用（美元） · 轻量 {activeDetail.engineering.route.economy_usd??'未知'} · 复杂 {activeDetail.engineering.route.complex_usd??'未知'} · 不含额外上下文和复核</p>}
+            </div>}
             {activeDetail.engineering?.pr_policy&&<p>PR 复核 · {activeDetail.commit_sha?.slice(0,12)} · 回评 {activeDetail.engineering.comment}</p>}
             {activeDetail.engineering?.use_memory&&<p className="text-sm">历史线索 · {activeDetail.engineering.matches?.map(m=>m.path+' ('+m.reason+')').join(' · ')||'无匹配'}</p>}
             {activeDetail.verification_trace && <VerificationPanel trace={activeDetail.verification_trace} />}

@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.41.0';
+export const CURRENT_VERSION = 'v0.42.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.42.0',
+    title: '按复杂度与价格选择主审模型',
+    date: '2026-12-22',
+    isMajor: false,
+    isLive: true,
+    summary: '新建审查可指定轻量与复杂任务模型，报告保留决策依据与估价。',
+    items: [{ type: 'feat', text: '缺少单价时保守选择，执行前重新检查模型归属与配置变更。', pr: 'review' }],
+  },
   {
     version: 'v0.41.0',
     title: 'GitHub PR 按仓库绑定双模型复核',

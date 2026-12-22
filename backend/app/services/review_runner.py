@@ -160,8 +160,13 @@ async def run_review_task(
             # Resolve the owner's BYOK provider up-front via a short-lived
             # session so the background task uses the user's configured model
             # (e.g. GLM-5.2) without holding a db session across the HTTP call.
-            provider_override = await resolve_active_provider(factory, review_owner_id)
-            if options and review_owner_id:
+            if engineering.get("route"):
+                from app.services.routing import resolve
+                async with factory() as p_session:
+                    provider_override = await resolve(p_session, review_owner_id, engineering["route"])
+            else:
+                provider_override = await resolve_active_provider(factory, review_owner_id)
+            if (options or engineering.get("route")) and review_owner_id:
                 from app.llm.client import _check_monthly_quota, LLMQuotaExceededError
                 async with factory() as q_session:
                     over, message = await _check_monthly_quota(q_session, review_owner_id)

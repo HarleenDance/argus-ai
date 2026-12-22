@@ -35,10 +35,17 @@ class VerificationOptions(BaseModel):
     workspace_folder: str | None = Field(default=None, min_length=1, max_length=256)
 
 
+class Routing(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    economy: UUID
+    complex: UUID
+
+
 class ReviewCreateRequest(BaseModel):
     """Payload for creating a manual diff review."""
 
     title: str | None = Field(default=None, max_length=255)
+    routing: Routing | None = None
     use_memory: bool = False
     verification: VerificationOptions | None = None
     raw_diff: str = Field(..., min_length=1)
