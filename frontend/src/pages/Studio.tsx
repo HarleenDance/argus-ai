@@ -9,7 +9,7 @@ export type SymbolNode={id:string;name:string;path:string;line:number;code:strin
 export type Graph={snapshot:string;nodes:SymbolNode[];edges:{from:string;to:string;line:number;kind:string}[];skipped:string[];ambiguous:number};
 export const post=<T,>(path:string,data:unknown)=>request<T>('/api/studio/'+path,{method:'POST',body:JSON.stringify(data)});
 type Impact={warnings:string[];rows:{id:string;via:Graph['edges'];changed_line:number;inferred:boolean}[]};
-const tabs=['代码图谱','缺陷记忆'];
+const tabs=['代码图谱','缺陷记忆','需求核对'];
 export function Studio(){
   const [tab,choose]=useState(tabs[0]);
   const [folder,setFolder]=useState('');
@@ -43,6 +43,7 @@ export function Studio(){
   return <main className="mx-auto max-w-7xl space-y-5 text-sm text-slate-700 dark:text-zinc-200">
     <h1 className="flex items-center gap-3 text-2xl font-bold"><Network className="text-indigo-500"/>质量工作台</h1>
     <div className="flex flex-wrap gap-2">{tabs.map(t=><button key={t} className={t===tab?action:field} onClick={()=>choose(t)}>{t}</button>)}</div>
+    {tab===tabs[2]&&<Matrix folder={folder}/>}
     {tab===tabs[1]&&<Memories path={current?.path||''}/>}
     {tab===tabs[0]&&<>
       <div className={panel+' flex flex-wrap items-center gap-3'}>
@@ -121,4 +122,45 @@ function Memories({path}:{path:string}){
       </button>)}
     </div>
   </div>
+}
+
+type Evidence={path:string;line:number;code:string;test:boolean;id:number};
+type MatrixResult={snapshot:string;skipped:string[];rows:{criterion:string;hint:string;evidence:Evidence[];decision?:{status:'unknown'|'partial'|'supported'|'conflict';reason:string;citations:number[]}}[]};
+function Matrix({folder}:{folder:string}){
+  const [source,load]=useState<{title:string;criteria:string[]}[]>([]);
+  const [root,setRoot]=useState(folder);
+  const [criteria,write]=useState('');
+  const [result,set]=useState<MatrixResult>();
+  const [error,fail]=useState('');
+  const [busy,wait]=useState(false);
+  useEffect(()=>{request<typeof source>('/api/studio/requirements').then(load).catch(e=>fail(e.message))},[]);
+  async function run(ai=false){
+    wait(true);fail('');
+    try{set(await post<MatrixResult>('matrix',{folder:root,criteria:criteria.split('\n').map(s=>s.trim()).filter(Boolean),snapshot:ai?result?.snapshot:undefined}))}
+    catch(e){fail((e as Error).message)}finally{wait(false)}
+  }
+  return <section className={panel+' space-y-4'}>
+    <h2 className="font-bold">验收条件 → 实现 → 测试</h2>
+    <fieldset disabled={busy} className="space-y-3">
+      <input className={field+' w-full'} placeholder="工作区目录" value={root} onChange={e=>{setRoot(e.target.value);set(undefined)}}/>
+      <select className={field+' w-full'} value="" onChange={e=>{if(e.target.value){write(source[Number(e.target.value)].criteria.join('\n'));set(undefined)}}}>
+        <option value="">从我的需求任务导入，或在下方填写</option>{source.map((s,i)=><option value={i} key={i}>{s.title}</option>)}
+      </select>
+      <textarea className={field+' w-full'} placeholder="每行一条验收条件，最多 12 条。带上函数、接口或业务关键词有助于定位。" rows={4} value={criteria} onChange={e=>{write(e.target.value);set(undefined)}}/>
+      <button className={action} disabled={!root||!criteria.trim()} onClick={()=>run()}>本地预览</button>
+      {result&&<button className={field+' ml-2'} onClick={()=>run(true)}>发送条件与下方片段给模型核对（可能计费）</button>}
+    </fieldset>
+    {busy&&<p>正在核对…</p>}{error&&<p role="alert">{error}</p>}
+    {result&&<><p>快照 {result.snapshot.slice(0,12)} · 跳过 {result.skipped.length} 个文件 · 仅静态线索，未执行测试。展开查看引用。</p>
+      {result.rows.map((r,i)=><article key={i} className={panel+' space-y-2'}>
+        <h3 className="font-semibold">{i+1}. {r.criterion}</h3>
+        <p className="text-indigo-500">{r.hint}</p>
+        <div className="grid gap-3 md:grid-cols-2">{[false,true].map(t=><div key={String(t)} className="min-w-0 space-y-1">
+          <b>{t?'测试':'实现'}</b>
+          {r.evidence.filter(e=>e.test===t).map(e=><details key={e.id} className="break-all"><summary className="cursor-pointer">[{e.id}] {e.path}:{e.line}{r.decision?.citations.includes(e.id)?' · 已引用':''}</summary>
+          <pre className="overflow-auto bg-slate-950 p-2 text-xs text-teal-200">{e.code}</pre></details>)}
+        </div>)}</div>
+        {r.decision&&<p><b>模型判断 · {({unknown:'待核实',partial:'部分支持',supported:'静态证据支持',conflict:'存在矛盾'})[r.decision.status]}</b>　{r.decision.reason}</p>}
+      </article>)}</>}
+  </section>
 }

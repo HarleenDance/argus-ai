@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.39.0';
+export const CURRENT_VERSION = 'v0.40.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.40.0',
+    title: '验收条件与实现、测试证据矩阵',
+    date: '2026-12-22',
+    isMajor: false,
+    isLive: true,
+    summary: '支持从个人任务导入条件或逐行填写，先预览再按需送模型核对。',
+    items: [{ type: 'feat', text: '服务端校验证据引用，缺失、越界、重复或单边支持降级为待核实。', pr: 'review' }],
+  },
   {
     version: 'v0.39.0',
     title: '可更正、会过期的个人缺陷记忆',

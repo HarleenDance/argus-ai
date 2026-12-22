@@ -80,3 +80,31 @@ async def save_defect(payload: Defect, scope: ViewScope = Depends(resolve_view_s
     await db.commit()
     await db.refresh(item)
     return as_defect(item)
+
+
+class Matrix(Folder):
+    criteria: list[str] = Field(min_length=1, max_length=12)
+    snapshot: str | None = None
+
+
+@router.get("/requirements")
+async def criteria_source(scope: ViewScope = Depends(resolve_view_scope), db: AsyncSession = Depends(get_db)):
+    from app.models.requirement import RequirementTask as Task, Requirement
+    rows = await db.execute(select(Requirement.title, Task.title, Task.acceptance_criteria)
+        .join(Task,Task.requirement_id==Requirement.id)
+        .where(Requirement.owner_id==scope.user.id, Task.owner_id==scope.user.id).limit(300))
+    return [dict(title=f"{title} / {task}",criteria=items) for title,task,items in rows if items]
+
+
+@router.post("/matrix")
+async def matrix(payload: Matrix, scope: ViewScope = Depends(resolve_view_scope), db: AsyncSession = Depends(get_db)):
+    from app.services.requirements_matrix import candidates, evaluate
+    if any(not s.strip() or len(s)>500 or SECRET.search(s) for s in payload.criteria):
+        raise HTTPException(422,"每条条件限 1–500 字，请移除疑似密钥")
+    files, digest = await snapshot(db, scope.user.id, payload.folder)
+    result = await asyncio.to_thread(candidates, files, payload.criteria)
+    if payload.snapshot is not None:
+        if digest != payload.snapshot:
+            raise HTTPException(409,"快照已变更，请重新预览")
+        await evaluate(db, scope.user.id, result)
+    return dict(snapshot=digest,**result)
