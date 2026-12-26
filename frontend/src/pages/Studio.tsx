@@ -30,11 +30,12 @@ type Impact = {
   warnings: string[];
   rows: { id: string; via: Graph['edges']; changed_line: number; inferred: boolean }[];
 };
+import { Architecture } from '../lab/Architecture';
 import { Lab } from '../lab/Lab';
 const tabs = ['代码图谱', '缺陷记忆', '需求核对','验证中心'];
 export function Studio() {
   const [tab, choose] = useState(new URLSearchParams(location.search).has('review')?tabs[3]:tabs[0]);
-  const [folder, setFolder] = useState('');
+  const [folder, setFolder] = useState(new URLSearchParams(location.search).get('folder')||'');
   const [data, set] = useState<Graph>();
   const [diff, edit] = useState('');
   const [affected, show] = useState<Impact>();
@@ -143,6 +144,7 @@ export function Studio() {
           {error && <p role="alert">{error}</p>}
           {data && (
             <>
+            <Architecture g={data} select={select}/>
               <p className="font-mono">
                 {nodes.length} 个符号 · {data.edges.length} 处调用 · 略过 {data.skipped.length} 个文件与{' '}
                 {data.ambiguous} 处歧义 · {data.snapshot.slice(0, 12)}

@@ -2,6 +2,12 @@
 
 [首页](README.md) · [GitHub 发布页](https://github.com/HarleenDance/argus-ai/releases) · [提交规范](CONTRIBUTING.md)
 
+## v0.54.0 · 按提交导入 GitHub 源文件与模块架构导航
+
+2026-12-26 · 选择仓库和文件后固定提交导入本人工作区，按文件聚合调用关系。
+
+仅访问 GitHub API，凭证不写入仓库记录，限制文本体积并拒绝符号链接。
+
 ## v0.53.0 · 仓库健康趋势和研发效能看板
 
 2026-12-26 · 查看近 7、30、90 天审查、重复问题、验证修复、Token 用量和估算费用。

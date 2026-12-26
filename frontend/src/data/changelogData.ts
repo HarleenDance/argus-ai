@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.53.0';
+export const CURRENT_VERSION = 'v0.54.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.54.0',
+    title: '按提交导入 GitHub 源文件与模块架构导航',
+    date: '2026-12-26',
+    isMajor: false,
+    isLive: true,
+    summary: '选择仓库和文件后固定提交导入本人工作区，按文件聚合调用关系。',
+    items: [{ type: 'feat', text: '仅访问 GitHub API，凭证不写入仓库记录，限制文本体积并拒绝符号链接。', pr: 'review' }],
+  },
   {
     version: 'v0.53.0',
     title: '仓库健康趋势和研发效能看板',

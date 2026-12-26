@@ -153,3 +153,10 @@ async def test_metrics_window_scope_and_unknown(client,db_session):
     data=await metrics(db_session,owner,"demo",7)
     assert data["totals"]["tokens"]==8 and data["miss_rate"] is None and data["fix_rate"] is None
     assert not (await metrics(db_session,uuid.uuid4(),"demo",7))["series"]
+
+def test_repository_only_bounded_plain_source_blobs():
+    from app.services.repo_import import allowed
+    item=dict(path="src/code.py",type="blob",size=120,mode="100644")
+    assert allowed(item)
+    for delta in [dict(path="../x.py"),dict(mode="120000"),dict(size=70000),dict(path=".env")]:
+        assert not allowed({**item,**delta})

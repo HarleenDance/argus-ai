@@ -4,7 +4,7 @@ from fastapi import APIRouter,Depends,HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import ViewScope,resolve_view_scope
 from app.db.session import get_db
-from app.services import incidents, regression, gates, contracts, lab, mutation, batch_fix
+from app.services import repo_import, incidents, regression, gates, contracts, lab, mutation, batch_fix
 
 router=APIRouter(prefix="/lab",tags=["quality"])
 DB=Annotated[AsyncSession,Depends(get_db)]
@@ -130,3 +130,7 @@ async def health(repo:str,db:DB,scope:User,days:int=30):
     from app.services.health_trends import metrics
     if days not in (7,30,90):raise HTTPException(422,"请选择 7、30 或 90 天")
     return await metrics(db,scope.user.id,repo,days)
+
+@router.post("/github")
+async def github_import(p:repo_import.Repo,db:DB,scope:User):
+    return await repo_import.load(db,scope.user.id,p)
