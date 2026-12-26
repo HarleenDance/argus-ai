@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.58.0';
+export const CURRENT_VERSION = 'v0.59.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.59.0',
+    title: 'Windows 本地安装版与独立数据目录',
+    date: '2026-12-26',
+    isMajor: false,
+    isLive: true,
+    summary: '安装包内置前端、Python 服务和 SQLite，创建桌面与开始菜单入口，首次使用可离线浏览示例与公开评测。',
+    items: [{ type: 'feat', text: '仅支持 Windows x64。安装版限制本地连接，默认禁用代码执行。卸载保留账号和工作区，模型服务另行配置。', pr: 'review' }],
+  },
   {
     version: 'v0.58.0',
     title: '可复现公开评测与线程调用追踪',

@@ -11,6 +11,8 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/HarleenDance/argus-ai/releases/download/v0.59.0/Argus-AI-Setup-0.59.0-x64.exe"><strong>Windows 安装包</strong></a> ·
+  <a href="benchmarks/README.md">公开评测</a> ·
   <a href="#快速启动"><strong>快速启动</strong></a> ·
   <a href="#试一次代码审查">示例审查</a> ·
   <a href="output/pdf/Argus-AI-研发团队使用与推广手册.pdf">中文手册</a> ·
@@ -34,7 +36,7 @@
 
 开发者把“年满 18 岁”写成了“超过 18 岁”。原有测试只检查 16 岁和 20 岁。试着加上刚满 18 岁的申请人，看看怎样复现错误、修改判断，再复跑全部用例。
 
-**[下载中英双语离线演示](https://github.com/HarleenDance/argus-ai/releases/download/v0.56.0/Argus-AI-Demo-0.56.0.html)** · [验证中心指南](docs/validation-lab.md) · [查看版本变化](CHANGELOG.md)
+**[下载中英双语离线演示](https://github.com/HarleenDance/argus-ai/releases/download/v0.59.0/Argus-AI-Demo-0.59.0.html)** · [验证中心指南](docs/validation-lab.md) · [查看版本变化](CHANGELOG.md)
 
 下载后直接用浏览器打开 HTML，也可以在已部署的登录页点「免登录体验审查」。示例的两份模型意见是模拟数据，边界判断在浏览器内实际计算，无需密钥。
 
@@ -86,6 +88,26 @@
 在 **审查报告 → 新建审查 → 跨模型复核** 选择另一模型。要补查代码，先把改动后的项目导入工作区，勾选质证与抽检并填写目录。启用前请确认代码可发送给两个模型。默认关闭，普通审查和 GitHub 自动审查流程保持不变。
 
 [动手复现与评测说明](docs/verification.md) · [示例工程](examples/verification/orders) · [示例 Diff](examples/verification/changes.diff)
+
+## 用自己的仓库试一次
+
+**[Windows x64 安装包](https://github.com/HarleenDance/argus-ai/releases/download/v0.59.0/Argus-AI-Setup-0.59.0-x64.exe)**　·　[安装、校验与卸载](docs/windows-install.md)　·　[配套示例](examples/verification)
+
+安装版自带 Python 和 SQLite，无需 Docker。安装包尚未签名，请核对发布来源和 SHA-256。首次注册后进入 **质量工作台 → 代码图谱**。
+
+| 选择范围 | 识别影响 | 发起审查 |
+| --- | --- | --- |
+| 从本机目录或 GitHub 选取改动、调用方和测试。每次最多 20 个文件、500 KB。 | 读取同一目录的改后源码与补丁，沿调用链定位受影响的接口，检查哪些测试值得复跑。 | 将补丁带入草稿，核对分支、模型与费用后再提交。可从最近导入中继续查看。 |
+
+![使用安装包内置服务分析 Argus 自身的四个源文件](docs/guide-images/local-project.png)
+
+*示例来自 Argus 公开源码的固定快照。导入与影响分析不调用模型。独立安装版默认关闭代码执行沙箱和 WebSocket 终端。*
+
+## 公开评测，逐条看误报与漏报
+
+[打开评测数据集](benchmarks/README.md) · [下载交互报告 HTML](https://github.com/HarleenDance/argus-ai/releases/download/v0.59.0/Argus-AI-Benchmark-0.59.0.html) · [逐条判定 JSON](benchmarks/baseline.json)
+
+在 16 对手写 Python 补丁中，静态规则从 16 条风险样本里找出 9 条，在 16 条对照中误报 4 条。另有 8 个真实源码探针，记录线程回调与模块别名修正前后的变化。两组均未调用模型，样本参与过调试，不能用来推断线上效果。安装后端依赖后运行 `python benchmarks/run.py --check` 可复核数据。
 
 ## 快速启动
 

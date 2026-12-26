@@ -6,9 +6,17 @@ Self-hosted code review and delivery tracking for developers and small teams. Pa
 
 ![A local review of the built-in SQL example with one finding and zero model tokens](docs/guide-images/review.png)
 
+## Review a local project
+
+[Windows x64 installer](https://github.com/HarleenDance/argus-ai/releases/download/v0.59.0/Argus-AI-Setup-0.59.0-x64.exe) · [SHA-256 checksums](https://github.com/HarleenDance/argus-ai/releases/download/v0.59.0/SHA256SUMS.txt) · [Install guide in Chinese](docs/windows-install.md)
+
+The unsigned Windows build includes Python and SQLite. Register locally, then choose **Quality workspace → Code graph → Local folder**. Select up to 20 source files (500 KB total), load a patch from the same root and inspect callers. Review submission is separate and may incur model charges. The desktop build disables sandbox execution and WebSocket terminals. Uninstalling preserves the local profile.
+
+[Public benchmark](benchmarks/README.md) · [Results](benchmarks/baseline.json). Static rules flagged 9 of 16 risky changes and 4 of 16 controls. Eight additional probes replay caller analysis on a frozen public source snapshot. These small development fixtures measure regression behavior only. No model calls were made.
+
 ## Try the boundary case
 
-[Download the offline demo](https://github.com/HarleenDance/argus-ai/releases/download/v0.56.0/Argus-AI-Demo-0.56.0.html) and open it in a browser. Switch to English, test age 18, then apply the sample patch. Both reviewers are simulated. The example computes the test results in your browser without sending code or calling a model.
+[Download the offline demo](https://github.com/HarleenDance/argus-ai/releases/download/v0.59.0/Argus-AI-Demo-0.59.0.html) and open it in a browser. Switch to English, test age 18, then apply the sample patch. Both reviewers are simulated. The example computes the test results in your browser without sending code or calling a model.
 
 In a running instance, visit **/try** or choose **English** at sign-in. Open **Quality workspace → Validation lab** to import selected GitHub files at a pinned commit, test boundary cases, check mutations and API changes, verify multi-file Python patches or compare review configurations. Experiments can resume from saved steps. [Setup and limitations](docs/validation-lab.md) are available in Chinese. The sign-in page, navigation and quality workspace are bilingual. Other detail pages and server messages are primarily Chinese.
 
