@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.49.0';
+export const CURRENT_VERSION = 'v0.50.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.50.0',
+    title: '配对评测模型与审查提示词',
+    date: '2026-12-26',
+    isMajor: false,
+    isLive: true,
+    summary: '保存实验时自动比较同一批人工确认样本，按需对照检索、路由和复核配置。',
+    items: [{ type: 'feat', text: '统计 P95、均价和质量变化，排除未完成配对。不会自动更换生产模型。', pr: 'review' }],
+  },
   {
     version: 'v0.49.0',
     title: '可配置的审查质量门禁',

@@ -90,3 +90,11 @@ def test_gate_cannot_clear_missing_or_partial_evidence():
     p.blocked=[]
     r.engineering={"delta":{"skipped":["x"]}}
     assert assess(r,[],p,records)["verdict"]=="hold"
+
+def test_paired_eval_filters_incomplete_and_blocks_regressions():
+    from app.services.regression import summarize
+    x=dict(case_id="1",confirmed=True,counts=dict(tp=1),tokens=10,estimated_usd=0,duration_ms=3)
+    y={**x,"counts":dict(fn=1),"duration_ms":10}
+    result=summarize([[x,y],[x,{**x,"is_fallback":True}]])
+    assert result["excluded"]==1 and result["decision"]=="hold"
+    assert "recall" in result["regressed"] and result["candidate"]["p95_ms"]==10

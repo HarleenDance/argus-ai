@@ -211,6 +211,7 @@ async def _execute_case(
     owner_id: UUID,
     provider_override: ProviderOverride | None,
     verification: dict | None = None,
+    instructions: str = "",
 ) -> dict:
     """Re-run one golden case through the real pipeline prompt and judge it."""
     t0 = time.perf_counter()
@@ -321,6 +322,7 @@ async def _execute_case(
                     repo_name=payload.get("repo_name"),
                     branch=payload.get("branch"),
                     diff_truncated=bool(payload.get("diff_truncated")),
+                    knowledge_context=instructions,
                 ),
                 response_model=LLMReviewOutput,
                 fallback_fn=lambda: fallback_review_diff(payload.get("diff", "")),

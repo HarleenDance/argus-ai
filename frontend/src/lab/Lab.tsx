@@ -54,7 +54,8 @@ function Delta({ctx}:{ctx:Scope}){
 import {Batch} from './Batch';
 import {Contracts} from './Contracts';
 import {Gate} from './Gate';
-const sections=['反例测试','变异测试','增量审查','多文件修复', '契约检测', '质量门禁'];
+import {Experiment} from './Experiment';
+const sections=['反例测试','变异测试','增量审查','多文件修复', '契约检测', '质量门禁', '模型回归'];
 export function Lab(){
  const params=new URLSearchParams(location.search);
  const [repo,change]=useState(params.get('repo')||'demo/orders'),[review,id]=useState(params.get('review')||'');
@@ -72,5 +73,6 @@ export function Lab(){
  {index===3&&<Batch ctx={ctx}/>}
  {index===4&&<Contracts ctx={ctx}/>}
  {index===5&&<Gate ctx={ctx}/>}
+ {index===6&&<Experiment ctx={ctx}/>}
  </div></section>
 }

@@ -4,7 +4,7 @@ from fastapi import APIRouter,Depends,HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import ViewScope,resolve_view_scope
 from app.db.session import get_db
-from app.services import gates, contracts, lab, mutation, batch_fix
+from app.services import regression, gates, contracts, lab, mutation, batch_fix
 
 router=APIRouter(prefix="/lab",tags=["quality"])
 DB=Annotated[AsyncSession,Depends(get_db)]
@@ -94,3 +94,13 @@ async def gate(key:UUID,db:DB,scope:User,sha:str|None=None):
         if result["enforce"] and result["verdict"]!="eligible":
             return JSONResponse(result,status_code=409)
     return result
+
+@router.post("/experiment")
+async def experiment(p:regression.Experiment,db:DB,scope:User):
+    return await regression.compare(db,scope.user.id,p)
+
+
+@router.get("/experiment")
+async def last_experiment(repo:str,db:DB,scope:User):
+    row=await gates.latest(db,scope.user.id,repo,"experiment")
+    return row.data if row else None
