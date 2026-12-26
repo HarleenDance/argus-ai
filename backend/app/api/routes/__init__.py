@@ -7,6 +7,7 @@ from fastapi import APIRouter
 from app.api.routes import (
     admin,
     studio,
+    lab,
     agents,
     auth,
     backup,
@@ -41,6 +42,7 @@ api_router.include_router(health.api_router)
 api_router.include_router(auth.router)
 api_router.include_router(admin.router)
 api_router.include_router(studio.router)
+api_router.include_router(lab.router)
 api_router.include_router(reviews.router)
 api_router.include_router(issues.router)
 api_router.include_router(dashboard.router)

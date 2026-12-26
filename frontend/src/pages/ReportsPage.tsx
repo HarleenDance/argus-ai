@@ -530,6 +530,7 @@ export const ReportsPage: React.FC = () => {
             {/* Conclusion Card or Failure Alert */}
             {activeDetail.status === 'completed' && <ReviewConclusionCard review={activeDetail} />}
 
+            {view==='user' && activeDetail.repo_name && activeDetail.status==='completed'&&<button className="rounded-lg border border-indigo-300 px-3 py-2 text-sm text-indigo-600" onClick={()=>navigate('/studio?review='+activeDetail.id+'&repo='+encodeURIComponent(activeDetail.repo_name||''))}>带入验证中心</button>}
             {activeDetail.status==='completed'&&<Replay key={activeDetail.id} report={activeDetail} personal={view==='user'}/>}
             {activeDetail.engineering?.route&&<div className="rounded-lg bg-indigo-50 p-3 text-sm dark:bg-indigo-950">
               <b>主审选择 · {activeDetail.engineering.route.model}</b>　{activeDetail.engineering.route.reasons.join('、')}

@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.43.0';
+export const CURRENT_VERSION = 'v0.44.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.44.0',
+    title: '按业务预期主动寻找反例',
+    date: '2026-12-26',
+    isMajor: false,
+    isLive: true,
+    summary: '验证中心支持本地边界输入、模型建议与可复现的 Python 测试。',
+    items: [{ type: 'feat', text: '人工核对期望值或预期异常后，只在 Docker 或独立节点执行。', pr: 'review' }],
+  },
   {
     version: 'v0.43.0',
     title: '审查回放与跨模型对比',

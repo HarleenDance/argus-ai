@@ -30,9 +30,10 @@ type Impact = {
   warnings: string[];
   rows: { id: string; via: Graph['edges']; changed_line: number; inferred: boolean }[];
 };
-const tabs = ['代码图谱', '缺陷记忆', '需求核对'];
+import { Lab } from '../lab/Lab';
+const tabs = ['代码图谱', '缺陷记忆', '需求核对','验证中心'];
 export function Studio() {
-  const [tab, choose] = useState(tabs[0]);
+  const [tab, choose] = useState(new URLSearchParams(location.search).has('review')?tabs[3]:tabs[0]);
   const [folder, setFolder] = useState('');
   const [data, set] = useState<Graph>();
   const [diff, edit] = useState('');
@@ -115,6 +116,7 @@ export function Studio() {
           </button>
         ))}
       </div>
+      {tab === tabs[3] && <Lab/>}
       {tab === tabs[2] && <Matrix folder={folder} />}
       {tab === tabs[1] && <Memories path={current?.path || ''} />}
       {tab === tabs[0] && (
