@@ -97,13 +97,18 @@ async def gate(key:UUID,db:DB,scope:User,sha:str|None=None):
 
 @router.post("/experiment")
 async def experiment(p:regression.Experiment,db:DB,scope:User):
-    return await regression.compare(db,scope.user.id,p)
+    return await regression.start(db,scope.user.id,p)
 
 
 @router.get("/experiment")
 async def last_experiment(repo:str,db:DB,scope:User):
     row=await gates.latest(db,scope.user.id,repo,"experiment")
-    return row.data if row else None
+    return regression.progress(row) if row else None
+
+
+@router.post("/experiment/{key}/step")
+async def next_step(key:UUID,revision:int,db:DB,scope:User):
+    return await regression.step(db,scope.user.id,key,revision)
 
 @router.post("/incident")
 async def incident(p:incidents.Incident,db:DB,scope:User):

@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.51.0';
+export const CURRENT_VERSION = 'v0.52.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.52.0',
+    title: '模型评测任务可暂停、单步与断点续跑',
+    date: '2026-12-26',
+    isMajor: false,
+    isLive: true,
+    summary: '每次调用保存独立检查点，刷新后恢复同一仓库最近一次实验。',
+    items: [{ type: 'feat', text: '复用已保存步骤，监测模型、样本和质证快照变化，拒绝并发重复推进。', pr: 'review' }],
+  },
   {
     version: 'v0.51.0',
     title: '线上故障沉淀为回归测试与待确认样本',

@@ -104,3 +104,36 @@ def test_incident_requires_exact_path_and_added_line():
     from app.services.incidents import target
     r=SimpleNamespace(raw_diff="--- a/a.py\n+++ b/a.py\n@@ -1 +1,2 @@\n keep\n+fail")
     assert target(r,"a.py",2) and not target(r,"a.py",1) and not target(r,"b.py",2)
+
+@pytest.mark.asyncio
+async def test_resume_each_side_once_and_detect_drift(client,db_session,monkeypatch):
+    import uuid,json
+    from app.services import regression as r
+    from app.models.eval import EvalCase
+    from .conftest import register_user
+    reg=await register_user(client,"checkpointdemo","checkpoint@example.com","Password123!")
+    owner=uuid.UUID(reg.json()["user"]["id"])
+    case=EvalCase(owner_id=owner,pipeline="review",name="demo",quality="golden",confirmed=True,
+        input_text=json.dumps(dict(repo_name="demo",diff="x")),expected_text="{}",source_id="fixture",source_type="test")
+    db_session.add(case)
+    await db_session.commit()
+    async def signature(*args):return "stable"
+    calls=[]
+    async def evaluate(db,owner,c,p):
+        calls.append(p.model)
+        return dict(case_id=str(c.id),model="fixture",is_fallback=True)
+    monkeypatch.setattr(r,"profile_stamp",signature)
+    monkeypatch.setattr(r,"run_one",evaluate)
+    p=r.Experiment(repo="demo",baseline=dict(model=uuid.uuid4()),candidate=dict(model=uuid.uuid4()))
+    first=await r.start(db_session,owner,p)
+    async def advance(row):
+        return await r.step(db_session,owner,row["id"],row["revision"])
+    second=await advance(first)
+    assert second["done"]==1
+    with pytest.raises(HTTPException):await advance(first)
+    result=await advance(second)
+    assert result["result"]["excluded"]==1 and calls==[p.baseline.model,p.candidate.model]
+    stale=await r.start(db_session,owner,p)
+    case.confirmed=False
+    await db_session.commit()
+    with pytest.raises(HTTPException):await advance(stale)

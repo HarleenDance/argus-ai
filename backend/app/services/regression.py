@@ -77,10 +77,67 @@ def summarize(pairs):
                 cases=[dict(id=x["case_id"],baseline=x.get("model"),candidate=y.get("model"),
                    included=bool(ok(x) and ok(y))) for x,y in pairs])
 
+def fingerprint(c):
+    return lab.digest([str(c.id),c.input_text,c.expected_text,c.confirmed,c.quality])
 
-async def compare(db,owner,p):
-    selected=await sample(db,owner,p)
-    pairs=[]
-    for c in selected:
-        pairs.append([await run_one(db,owner,c,profile) for profile in [p.baseline,p.candidate]])
-    return await lab.record(db,owner,p,"experiment",dict(config=p.model_dump(mode="json"),result=summarize(pairs)))
+
+async def profile_stamp(db,owner,exp):
+    from app.models.llm_provider import LLMProvider
+    from app.services.review_context import snapshot
+    values=[]
+    for profile in (exp.baseline,exp.candidate):
+        for key in (profile.model,profile.economy,profile.peer):
+            if not key:continue
+            provider=await db.get(LLMProvider,key)
+            if not provider or provider.owner_id!=owner:
+                raise HTTPException(404,"无法使用所选模型")
+            values.append([provider.model,provider.base_url,provider.input_cost_per_1m,provider.output_cost_per_1m])
+        if profile.peer and profile.folder:
+            _,stamp=await snapshot(db,owner,profile.folder)
+            values.append(stamp)
+    return lab.digest(values)
+
+
+def progress(row):
+    data=row.data
+    return dict(id=row.id,revision=row.revision,total=len(data["samples"])*2,
+        done=len(data["steps"]),result=data.get("result"),config=data["config"],
+        lease=data.get("lease",0))
+
+
+async def start(db,owner,p):
+    cases=await sample(db,owner,p)
+    row=lab.LabRecord(owner_id=owner,repo=p.repo,kind="experiment",data=dict(
+        samples=[[str(c.id),fingerprint(c)] for c in cases],steps=[],config=p.model_dump(mode="json"),
+        models=await profile_stamp(db,owner,p)))
+    db.add(row)
+    await lab.commit(db,row)
+    return progress(row)
+
+
+async def step(db,owner,key,revision):
+    import time
+    row=await lab.owned(db,owner,key,"experiment",True)
+    data=row.data
+    if data.get("result"):return progress(row)
+    if row.revision!=revision or data.get("lease",0)>time.time():
+        raise HTTPException(409,"任务已推进或正在执行，请刷新后恢复")
+    exp=Experiment.model_validate(data["config"])
+    if await profile_stamp(db,owner,exp)!=data["models"]:
+        raise HTTPException(409,"模型或质证目录已变化，请重建实验")
+    for cid,stamp in data["samples"]:
+        item=await db.get(EvalCase,UUID(cid))
+        if not item or item.owner_id!=owner or fingerprint(item)!=stamp:
+            raise HTTPException(409,"样本已变化，请重建实验")
+    i=len(data["steps"])
+    case=await db.get(EvalCase,UUID(data["samples"][i//2][0]))
+    profile=(exp.baseline,exp.candidate)[i%2]
+    row.data={**data,"lease":time.time()+900}
+    await lab.commit(db,row)
+    result=await run_one(db,owner,case,profile)
+    steps=[*data["steps"],result]
+    row.data={**data,"steps":steps,"lease":0}
+    if len(steps)==len(data["samples"])*2:
+        row.data={**row.data,"result":summarize([steps[k:k+2] for k in range(0,len(steps),2)])}
+    await lab.commit(db,row)
+    return progress(row)
