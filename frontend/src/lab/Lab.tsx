@@ -49,7 +49,8 @@ function Delta({ctx}:{ctx:Scope}){
  <small>按路径、类别和标题对照。未再次报告不能证明已修复。</small></>}
  </div>
 }
-const sections=['反例测试','变异测试','增量审查'];
+import {Batch} from './Batch';
+const sections=['反例测试','变异测试','增量审查','多文件修复'];
 export function Lab(){
  const params=new URLSearchParams(location.search);
  const [repo,change]=useState(params.get('repo')||'demo/orders'),[review,id]=useState(params.get('review')||'');
@@ -64,5 +65,6 @@ export function Lab(){
  {index===0&&<Probes ctx={ctx}/>}
  {index===1&&<Mutate ctx={ctx}/>}
  {index===2&&<Delta ctx={ctx}/>}
+ {index===3&&<Batch ctx={ctx}/>}
  </div></section>
 }

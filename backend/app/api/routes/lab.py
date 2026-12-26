@@ -4,7 +4,7 @@ from fastapi import APIRouter,Depends,HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import ViewScope,resolve_view_scope
 from app.db.session import get_db
-from app.services import lab, mutation
+from app.services import lab, mutation, batch_fix
 
 router=APIRouter(prefix="/lab",tags=["quality"])
 DB=Annotated[AsyncSession,Depends(get_db)]
@@ -52,3 +52,12 @@ async def compare_reviews(p:lab.Context,db:DB,scope:User):
         info["included"]=sorted(inc.sections(r.raw_diff))
     return dict(previous=str(prev.id),before=prev.commit_sha,after=r.commit_sha,
                 files=info,issues=inc.compare(old,new,info))
+
+@router.post("/batch")
+async def batch(p:batch_fix.Batch,db:DB,scope:User):
+    return await batch_fix.plan(db,scope.user.id,p)
+
+
+@router.post("/batch/{key}/apply")
+async def apply_batch(key:UUID,db:DB,scope:User):
+    return await batch_fix.apply(db,scope.user.id,key)

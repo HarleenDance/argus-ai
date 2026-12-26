@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.46.0';
+export const CURRENT_VERSION = 'v0.47.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.47.0',
+    title: '多文件修复预览、验证与整批写入',
+    date: '2026-12-26',
+    isMajor: false,
+    isLive: true,
+    summary: '支持编辑本人工作区同级 Python 模块和测试，也可按需请求模型草稿。',
+    items: [{ type: 'feat', text: '基线、复现、修复和原测试全部满足预期后才允许批准，快照变化拒绝写入。', pr: 'review' }],
+  },
   {
     version: 'v0.46.0',
     title: '同一 PR 按文件增量审查',

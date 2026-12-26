@@ -15,3 +15,13 @@ async def test_contract_and_boundary():
     assert (await mutation.run(None,m))["score"]==0
     m.tests+="\ndef test_boundary(): assert adult(18)"
     assert (await mutation.run(None,m))["score"]==1
+
+async def test_multi_file_repair():
+    from app.services.batch_fix import check
+    old={"maths.py":"def avg(xs): return sum(xs)/len(xs)",
+         "service.py":"from maths import avg\ndef summary(xs):return avg(xs)",
+         "test_avg.py":"from service import summary\ndef test_avg(): assert summary([2,4])==3"}
+    new={**old,"maths.py":"def avg(xs): return sum(xs)/len(xs) if xs else 0",
+        "test_avg.py":old["test_avg.py"]+"\ndef test_empty(): assert summary([])==0"}
+    ok,steps=await check(old,new)
+    assert ok,steps

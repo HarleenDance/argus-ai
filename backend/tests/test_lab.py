@@ -48,3 +48,16 @@ def test_delta_preserves_unresolved_and_removed():
     assert meta["skipped"]==["c"] and "b/b" in text
     assert not select_delta(a+b+c,new,["b"],["c"])[1]["skipped"]
     assert not select_delta(a+b+c,a+b,[])[1]["skipped"]
+
+@pytest.mark.asyncio
+async def test_batch_preserves_baseline(monkeypatch):
+    from app.services import batch_fix as b
+    old={"a.py":"old","test_a.py":"existing"}
+    new={"a.py":"new","test_a.py":"added"}
+    async def stub(files):
+        return dict(status="failed" if files["test_a.py"]=="added" and files["a.py"]=="old" else "passed")
+    monkeypatch.setattr(b,"execute",stub)
+    assert (await b.check(old,new))[0]
+    assert not (await b.check(new,new))[0]
+    with pytest.raises(HTTPException):
+        b.changes(old,[b.Edit(path="../a.py",content="pass")])
