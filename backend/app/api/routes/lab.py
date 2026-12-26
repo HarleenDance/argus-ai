@@ -4,7 +4,7 @@ from fastapi import APIRouter,Depends,HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import ViewScope,resolve_view_scope
 from app.db.session import get_db
-from app.services import regression, gates, contracts, lab, mutation, batch_fix
+from app.services import incidents, regression, gates, contracts, lab, mutation, batch_fix
 
 router=APIRouter(prefix="/lab",tags=["quality"])
 DB=Annotated[AsyncSession,Depends(get_db)]
@@ -104,3 +104,18 @@ async def experiment(p:regression.Experiment,db:DB,scope:User):
 async def last_experiment(repo:str,db:DB,scope:User):
     row=await gates.latest(db,scope.user.id,repo,"experiment")
     return row.data if row else None
+
+@router.post("/incident")
+async def incident(p:incidents.Incident,db:DB,scope:User):
+    return await incidents.learn(db,scope.user.id,p)
+
+
+@router.get("/probes/{key}")
+async def failing(key:UUID,db:DB,scope:User):
+    from sqlalchemy import select
+    from app.models.engineering import LabRecord
+    await lab.report(db,scope.user.id,key)
+    rows=await db.scalars(select(LabRecord).where(LabRecord.owner_id==scope.user.id,
+        LabRecord.review_id==key,LabRecord.kind=="probe").order_by(LabRecord.created.desc()).limit(100))
+    return [dict(id=r.id,path=r.data["path"],tests=r.data["tests"],function=r.data["function"])
+        for r in rows if r.data["status"]=="failed" and r.data.get("path") and not r.data.get("incident")]

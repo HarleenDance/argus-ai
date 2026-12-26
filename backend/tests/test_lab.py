@@ -98,3 +98,9 @@ def test_paired_eval_filters_incomplete_and_blocks_regressions():
     result=summarize([[x,y],[x,{**x,"is_fallback":True}]])
     assert result["excluded"]==1 and result["decision"]=="hold"
     assert "recall" in result["regressed"] and result["candidate"]["p95_ms"]==10
+
+def test_incident_requires_exact_path_and_added_line():
+    from types import SimpleNamespace
+    from app.services.incidents import target
+    r=SimpleNamespace(raw_diff="--- a/a.py\n+++ b/a.py\n@@ -1 +1,2 @@\n keep\n+fail")
+    assert target(r,"a.py",2) and not target(r,"a.py",1) and not target(r,"b.py",2)

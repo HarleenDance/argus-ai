@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.50.0';
+export const CURRENT_VERSION = 'v0.51.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.51.0',
+    title: '线上故障沉淀为回归测试与待确认样本',
+    date: '2026-12-26',
+    isMajor: false,
+    isLive: true,
+    summary: '将失败用例绑定原报告新增行，修复版通过同一用例后保存个人根因和两种样本。',
+    items: [{ type: 'feat', text: '仅人工确认漏报后才登记，评测样本由竞技场再次审核。', pr: 'review' }],
+  },
   {
     version: 'v0.50.0',
     title: '配对评测模型与审查提示词',
