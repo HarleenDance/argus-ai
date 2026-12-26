@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.56.0';
+export const CURRENT_VERSION = 'v0.57.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.57.0',
+    title: '从项目目录直达变更审查',
+    date: '2026-12-26',
+    isMajor: false,
+    isLive: true,
+    summary: '质量工作台支持本地源码预选、GitHub 快照、最近导入和自动构图，补丁可直接带入审查草稿。',
+    items: [{ type: 'feat', text: '每批最多 20 个文件、500 KB。导入和影响分析不调用模型，发送审查前仍需确认。', pr: 'review' }],
+  },
   {
     version: 'v0.56.0',
     title: '双语验证中心与免登录交互示例',

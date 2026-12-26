@@ -191,6 +191,16 @@ async def health(repo: str, db: DB, scope: User, days: int = 30):
     return await metrics(db, scope.user.id, repo, days)
 
 
+@router.post("/snapshots")
+async def import_snapshot(p: repo_import.Snapshot, db: DB, scope: User):
+    return await repo_import.local(db, scope.user.id, p)
+
+
+@router.get("/snapshots")
+async def recent_snapshots(db: DB, scope: User):
+    return await repo_import.recent(db, scope.user.id)
+
+
 @router.post("/github")
 async def github_import(p: repo_import.Repo, db: DB, scope: User):
     return await repo_import.load(db, scope.user.id, p)

@@ -2,7 +2,7 @@ import { tr } from '../lab/locale';
 import { useState } from 'react';
 import { Scope, post, btn, soft, card, row, input, useRun } from './ui';
 type Tree = { sha: string; paths: string[]; truncated: boolean };
-export function Repository({ ctx }: { ctx: Scope }) {
+export function Repository({ ctx, onImported }: { ctx: Scope; onImported?: (folder: string) => void }) {
   const [ref, branch] = useState('main'),
     [token, auth] = useState(''),
     [tree, set] = useState<Tree>(),
@@ -21,7 +21,9 @@ export function Repository({ ctx }: { ctx: Scope }) {
         return;
       }
       try {
-        show((await post<{ folder: string }>('github', { ...body, sha: tree?.sha, paths })).folder);
+        const { folder } = await post<{ folder: string }>('github', { ...body, sha: tree?.sha, paths });
+        if (onImported) onImported(folder);
+        else show(folder);
       } finally {
         auth('');
       }

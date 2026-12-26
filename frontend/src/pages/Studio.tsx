@@ -1,6 +1,9 @@
 import { tr, Language } from '../lab/locale';
 import { useEffect, useState } from 'react';
 import { request } from '../lib/api';
+import { ProjectStart, PatchInput } from '../lab/ProjectStart';
+import { NewReviewModal } from '../components/reviews/NewReviewModal';
+import { useNavigate } from 'react-router-dom';
 import { Network } from 'lucide-react';
 
 export const field =
@@ -43,6 +46,8 @@ export function Studio() {
   const [tab, choose] = useState(new URLSearchParams(location.search).has('review') ? tabs[3] : tabs[0]);
   const [folder, setFolder] = useState(new URLSearchParams(location.search).get('folder') || '');
   const [data, set] = useState<Graph>();
+  const navigate = useNavigate();
+  const [draft, review] = useState(false);
   const [diff, edit] = useState('');
   const [affected, show] = useState<Impact>();
   async function analyze() {
@@ -63,13 +68,23 @@ export function Studio() {
   const [busy, setBusy] = useState(false);
   const nodes = data?.nodes || [],
     current = nodes.find((n) => n.id === selected);
-  async function load() {
+  const [repoHint, setRepoHint] = useState('');
+  function switchProject(name: string, repo = '') {
+    setRepoHint(repo);
+    edit('');
+    setFolder(name);
+    select('');
+    show(undefined);
+    set(undefined);
+    fail('');
+  }
+  async function load(name = folder) {
     setBusy(true);
     fail('');
     set(undefined);
     show(undefined);
     try {
-      const g = await post<Graph>('graph', { folder });
+      const g = await post<Graph>('graph', { folder: name });
       set(g);
       select(g.nodes[0]?.id || '');
       find('');
@@ -132,6 +147,14 @@ export function Studio() {
       {tab === tabs[1] && <Memories path={current?.path || ''} />}
       {tab === tabs[0] && (
         <>
+          <ProjectStart
+            active={data?.snapshot || ''}
+            busy={busy}
+            open={(name, repo) => {
+              switchProject(name, repo);
+              void load(name);
+            }}
+          />
           <div className={panel + ' flex flex-wrap items-center gap-3'}>
             <input
               className={field + ' flex-1'}
@@ -139,11 +162,10 @@ export function Studio() {
               placeholder={tr('工作区目录，例如 orders', 'Workspace folder, e.g. orders')}
               value={folder}
               onChange={(e) => {
-                setFolder(e.target.value);
-                set(undefined);
+                switchProject(e.target.value);
               }}
             />
-            <button className={action} disabled={busy || !folder.trim()} onClick={load}>
+            <button className={action} disabled={busy || !folder.trim()} onClick={() => load()}>
               {busy ? tr('正在解析…', 'Parsing…') : tr('构建图谱', 'Build graph')}
             </button>
             <p className="w-full text-xs text-slate-500">
@@ -169,10 +191,17 @@ export function Studio() {
                   {data.skipped.join(' · ')}
                 </details>
               )}
-              <details className={panel}>
+              <details className={panel} open>
                 <summary className="cursor-pointer font-semibold">
                   {tr('变更影响分析 · 从改动行追踪接口与测试', 'Change impact · Trace endpoints and tests')}
                 </summary>
+                <PatchInput
+                  key={data.snapshot}
+                  edit={(text) => {
+                    edit(text);
+                    show(undefined);
+                  }}
+                />
                 <textarea
                   className={field + ' my-3 w-full font-mono text-xs'}
                   rows={5}
@@ -190,6 +219,36 @@ export function Studio() {
                 <button className={action} disabled={busy || !diff.trim()} onClick={analyze}>
                   {tr('分析影响', 'Analyze impact')}
                 </button>
+                <button
+                  className={field + ' ml-2'}
+                  disabled={busy || !diff.trim() || diff.length > 60000}
+                  onClick={() => review(true)}
+                >
+                  {tr('带入新审查', 'Prepare a review')}
+                </button>
+                <p className="mt-2 text-xs">
+                  {diff.length} / 60,000 ·{' '}
+                  {tr(
+                    '审查需再次确认。提交后可能向已配置的模型发送变更并产生费用。',
+                    'Review requires confirmation. Submission may send the diff to your model and incur charges.',
+                  )}
+                </p>
+                {draft && (
+                  <NewReviewModal
+                    open
+                    initial={{
+                      repo:
+                        repoHint ||
+                        folder
+                          .replace(/^local-(.*)-[a-f0-9]{10}$/, 'local/$1')
+                          .replace(/^github-(.*)-[a-f0-9]{8}-[a-f0-9]{6}$/, ''),
+                      diff,
+                      title: tr('检查变更 · ', 'Review changes · ') + folder.slice(0, 90),
+                    }}
+                    onClose={() => review(false)}
+                    onCreated={(item) => navigate('/reports/' + item.id)}
+                  />
+                )}
                 {affected && (
                   <div className="mt-3 space-y-2">
                     {affected.warnings.map((w) => (

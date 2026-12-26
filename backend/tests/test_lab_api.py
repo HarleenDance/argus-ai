@@ -138,3 +138,31 @@ async def test_github_snapshot_filters_secrets_without_partial_import(client, db
     assert await db_session.scalar(select(WorkspaceFile)) is None
     assert (await request(sha=preview["sha"], paths=["a.py"])).status_code == 200
     assert (await db_session.scalar(select(WorkspaceFile))).owner_id == owner
+
+@pytest.mark.asyncio
+async def test_local_import_is_atomic_private_and_ready_for_graph(client, db_session):
+    owner, headers = await account(client)
+    endpoint = "/api/lab/snapshots"
+    file = dict(path="pkg/math.py", content="def add(a, b): return a + b\n")
+
+    async def send(*items):
+        return await client.post(endpoint, headers=headers, json=dict(project="订单-v1", files=[file, *items]))
+
+    for path in ("../oops.py", r"a\b.py", "PKG/Math.py", "node_modules/a.ts", ".env.py",
+                 "C:/data.js", "secrets.py", "private/k.py", "note.txt"):
+        assert (await send(dict(file, path=path))).status_code == 422
+    for text in ("api_key = 'example'", "\x00", "中" * 20001):
+        assert (await send(dict(path="bad.py", content=text))).status_code == 422
+    assert (await send(*[dict(path=f"{i}.js", content="a" * 59000) for i in range(9)])).status_code == 422
+    assert not (await db_session.scalars(select(WorkspaceFile).where(WorkspaceFile.owner_id == owner))).all()
+    a = (await send(dict(path="main.py", content="from pkg.math import add"))).json()
+    b = (await send()).json()
+    assert a["folder"] != b["folder"]
+    items = (await client.get(endpoint, headers=headers)).json()
+    assert {r["folder"]: r["count"] for r in items} == {a["folder"]: 2, b["folder"]: 1}
+    graph = await client.post("/api/studio/graph", headers=headers, json={"folder": a["folder"]})
+    assert graph.json()["nodes"][0]["name"] == "add"
+    reg = await register_user(client, "otheruser", "other@example.org", "Password123!")
+    other = auth_headers(reg.json()["access_token"])
+    assert (await client.get(endpoint, headers=other)).json() == []
+    assert (await client.post("/api/studio/graph", headers=other, json={"folder": a["folder"]})).status_code == 422

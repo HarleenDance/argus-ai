@@ -8,6 +8,7 @@ import { ReviewSummary, VerificationOptions, LLMProvider, CreateReviewPayload } 
 import { VerificationSetup } from './VerificationPanel';
 
 interface NewReviewModalProps {
+  initial?: { repo: string; diff: string; title: string };
   open: boolean;
   onClose: () => void;
   onCreated: (review: ReviewSummary, deduplicatedNotice?: string) => void;
@@ -83,19 +84,19 @@ index 5555555..6666666 100644
 `,
 };
 
-export const NewReviewModal: React.FC<NewReviewModalProps> = ({ open, onClose, onCreated }) => {
+export const NewReviewModal: React.FC<NewReviewModalProps> = ({ open, onClose, onCreated, initial }) => {
   const { view } = useView();
   const { markStreamActive } = useStatus();
 
-  const [title, setTitle] = useState('');
-  const [repoName, setRepoName] = useState('acme/service-backend');
+  const [title, setTitle] = useState(initial?.title ?? '');
+  const [repoName, setRepoName] = useState(initial?.repo ?? 'acme/service-backend');
   const [branch, setBranch] = useState('main');
   const [idempotencyKey, setIdempotencyKey] = useState(() => generateIdempotencyKey());
   const [routing,route]=useState<CreateReviewPayload['routing']>();
   const [providers,setProviders]=useState<LLMProvider[]>([]);
   const [memory,enableMemory]=useState(false);
   const [verification, setVerification] = useState<VerificationOptions>();
-  const [rawDiff, setRawDiff] = useState('');
+  const [rawDiff, setRawDiff] = useState(initial?.diff ?? '');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
