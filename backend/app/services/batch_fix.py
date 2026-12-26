@@ -70,7 +70,8 @@ for path in sorted(tests):
         except Exception:
             bad+=1
             print(path,name)
-            traceback.print_exc(limit=2)
+            # Docker may drain stderr after stdout. Keep diagnostics ahead of the final marker.
+            traceback.print_exc(limit=2, file=sys.stdout)
 print('ARGUS_RESULT',count,bad)
 """
 

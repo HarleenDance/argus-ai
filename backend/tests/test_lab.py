@@ -276,3 +276,24 @@ async def test_expiring_private_snapshot_and_revoke(client, db_session):
     assert (await client.delete(path + "/" + data["id"], headers=b)).status_code == 404
     assert (await client.delete(path + "/" + data["id"], headers=a)).status_code == 200
     assert (await open_link(data["token"])).status_code == 404
+
+def test_batch_summary_follows_traceback_even_with_separate_container_streams(tmp_path):
+    """Docker may deliver stderr after stdout. Preserve a single ordered result stream."""
+    import subprocess
+    import sys
+    from app.services.batch_fix import RUNNER
+
+    # A fixed trusted fixture only. Never substitute project content into this host test.
+    fixture = {"test_example.py": "def test_empty(): assert 1 / 0 == 0"}
+    result = subprocess.run(
+        [sys.executable, "-I", "-B", "-"],
+        input="files=" + repr(fixture) + "\ntests=list(files)\n" + RUNNER,
+        text=True,
+        capture_output=True,
+        cwd=tmp_path,
+        timeout=10,
+        check=True,
+    )
+    assert "ZeroDivisionError" in result.stdout
+    assert result.stdout.strip().endswith("ARGUS_RESULT 1 1")
+    assert "ZeroDivisionError" not in result.stderr

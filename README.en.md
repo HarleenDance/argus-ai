@@ -10,6 +10,8 @@ Self-hosted code review and delivery tracking for developers and small teams. Pa
 
 [Windows x64 installer](https://github.com/HarleenDance/argus-ai/releases/download/v0.59.0/Argus-AI-Setup-0.59.0-x64.exe) · [SHA-256 checksums](https://github.com/HarleenDance/argus-ai/releases/download/v0.59.0/SHA256SUMS.txt) · [Install guide in Chinese](docs/windows-install.md)
 
+The Windows build is v0.59.0. The v0.59.1 server patch only affects multi-file test execution on isolated workers.
+
 The unsigned Windows build includes Python and SQLite. Register locally, then choose **Quality workspace → Code graph → Local folder**. Select up to 20 source files (500 KB total), load a patch from the same root and inspect callers. Review submission is separate and may incur model charges. The desktop build disables sandbox execution and WebSocket terminals. Uninstalling preserves the local profile.
 
 [Public benchmark](benchmarks/README.md) · [Results](benchmarks/baseline.json). Static rules flagged 9 of 16 risky changes and 4 of 16 controls. Eight additional probes replay caller analysis on a frozen public source snapshot. These small development fixtures measure regression behavior only. No model calls were made.

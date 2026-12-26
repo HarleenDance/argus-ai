@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.59.0';
+export const CURRENT_VERSION = 'v0.59.1';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.59.1',
+    title: '稳定 Docker 多文件修复验证',
+    date: '2026-12-26',
+    isMajor: false,
+    isLive: true,
+    summary: '修正服务端隔离执行时异常堆栈晚于结果摘要到达，导致已复现的问题偶发显示为未知。',
+    items: [{ type: 'fix', text: '复现步骤保留原始异常，结果仍需通过退出状态和末尾摘要检查。此修正仅影响执行节点，Windows 安装版继续使用 v0.59.0。', pr: 'review' }],
+  },
   {
     version: 'v0.59.0',
     title: 'Windows 本地安装版与独立数据目录',

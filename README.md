@@ -93,6 +93,8 @@
 
 **[Windows x64 安装包](https://github.com/HarleenDance/argus-ai/releases/download/v0.59.0/Argus-AI-Setup-0.59.0-x64.exe)**　·　[安装、校验与卸载](docs/windows-install.md)　·　[配套示例](examples/verification)
 
+当前 Windows 安装版为 **v0.59.0**。服务端 **v0.59.1** 单独修复 Docker 测试结果偶发显示为未知的问题，桌面用户无需升级。
+
 安装版自带 Python 和 SQLite，无需 Docker。安装包尚未签名，请核对发布来源和 SHA-256。首次注册后进入 **质量工作台 → 代码图谱**。
 
 | 选择范围 | 识别影响 | 发起审查 |
