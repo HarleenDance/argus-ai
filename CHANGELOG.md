@@ -2,6 +2,12 @@
 
 [首页](README.md) · [GitHub 发布页](https://github.com/HarleenDance/argus-ai/releases) · [提交规范](CONTRIBUTING.md)
 
+## v0.49.0 · 可配置的审查质量门禁
+
+2026-12-26 · 按仓库设置风险等级、禁用文本、审查预算和证据要求。
+
+默认仅建议，CI 可传提交号校验并按已启用的阻断策略返回冲突。
+
 ## v0.48.0 · API 契约变化与调用方线索
 
 2026-12-26 · 支持比较 OpenAPI 3 JSON 中的接口、参数、成功响应和枚举变化。

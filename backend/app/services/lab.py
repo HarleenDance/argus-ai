@@ -117,6 +117,7 @@ class Inputs(BaseModel):
 
 
 class Probe(Context):
+    path:str=Field(default="",max_length=512)
     source:str=Field(min_length=1,max_length=16000)
     function:str=Field(pattern=r"^[a-zA-Z][a-zA-Z_0-9]{0,99}$")
     contract:str=Field(default="",max_length=800)

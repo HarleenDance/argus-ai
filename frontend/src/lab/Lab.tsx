@@ -6,10 +6,12 @@ type Run={id:string;status:string;tests:string;output:string;coverage:number};
 function Probes({ctx}:{ctx:Scope}){
  const [source,code]=useState(sample),[fn,name]=useState('average'),[contract,describe]=useState('空列表返回 0，其他列表返回均值'),[cases,write]=useState(pretty(demo));
  const [result,set]=useState<Run>(),{run,notice,busy}=useRun();
- const body={...ctx,source,function:fn,contract};
+ const [path,setPath]=useState("");
+ const body={...ctx,path,source,function:fn,contract};
  return <fieldset disabled={busy} className={card} onChange={()=>set(undefined)}>
  <h2 className="font-bold">主动寻找反例 · Python</h2>
  <div className="grid gap-3 lg:grid-cols-2"><div className="space-y-2">
+ {ctx.review_id&&<input className={input} placeholder="变更相对路径，用于核对报告行号" value={path} onChange={e=>setPath(e.target.value)}/>}
  <Code label="完整函数" text={source} edit={code} lines={7}/>
  <input className={input} aria-label="函数名" value={fn} onChange={e=>name(e.target.value)}/>
  <Code label="预期行为" text={contract} edit={describe} lines={2}/>
@@ -51,7 +53,8 @@ function Delta({ctx}:{ctx:Scope}){
 }
 import {Batch} from './Batch';
 import {Contracts} from './Contracts';
-const sections=['反例测试','变异测试','增量审查','多文件修复', '契约检测'];
+import {Gate} from './Gate';
+const sections=['反例测试','变异测试','增量审查','多文件修复', '契约检测', '质量门禁'];
 export function Lab(){
  const params=new URLSearchParams(location.search);
  const [repo,change]=useState(params.get('repo')||'demo/orders'),[review,id]=useState(params.get('review')||'');
@@ -68,5 +71,6 @@ export function Lab(){
  {index===2&&<Delta ctx={ctx}/>}
  {index===3&&<Batch ctx={ctx}/>}
  {index===4&&<Contracts ctx={ctx}/>}
+ {index===5&&<Gate ctx={ctx}/>}
  </div></section>
 }

@@ -74,3 +74,19 @@ def test_contract_risks_and_consumers():
     assert compare(p,{})["rows"][0]["reason"]=="endpoint_removed"
     p.after["paths"]={"/x":{"$ref":"https://example.com/test"}}
     with pytest.raises(HTTPException):compare(p,{})
+
+def test_gate_cannot_clear_missing_or_partial_evidence():
+    from types import SimpleNamespace
+    from app.services.gates import assess,Rules
+    r=SimpleNamespace(is_fallback=False,diff_truncated=False,engineering={},verdict="approve",
+        verification_trace=None,manual_review_status=None,missed_issue_at=None,commit_sha="a"*40,
+        raw_diff="--- a/x.py\n+++ b/x.py\n@@ -1 +1 @@\n-x\n+foo()",estimated_cost_usd=0)
+    p=Rules(repo="repo")
+    records={("probe","x.py"):{"status":"passed"}}
+    assert assess(r,[],p,{})["verdict"]=="hold"
+    assert assess(r,[],p,records)["verdict"]=="eligible"
+    p.blocked=["FOO"]
+    assert assess(r,[],p,records)["verdict"]=="hold"
+    p.blocked=[]
+    r.engineering={"delta":{"skipped":["x"]}}
+    assert assess(r,[],p,records)["verdict"]=="hold"

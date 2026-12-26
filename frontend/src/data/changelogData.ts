@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.48.0';
+export const CURRENT_VERSION = 'v0.49.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.49.0',
+    title: '可配置的审查质量门禁',
+    date: '2026-12-26',
+    isMajor: false,
+    isLive: true,
+    summary: '按仓库设置风险等级、禁用文本、审查预算和证据要求。',
+    items: [{ type: 'feat', text: '默认仅建议，CI 可传提交号校验并按已启用的阻断策略返回冲突。', pr: 'review' }],
+  },
   {
     version: 'v0.48.0',
     title: 'API 契约变化与调用方线索',

@@ -4,7 +4,7 @@ from fastapi import APIRouter,Depends,HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import ViewScope,resolve_view_scope
 from app.db.session import get_db
-from app.services import contracts, lab, mutation, batch_fix
+from app.services import gates, contracts, lab, mutation, batch_fix
 
 router=APIRouter(prefix="/lab",tags=["quality"])
 DB=Annotated[AsyncSession,Depends(get_db)]
@@ -25,9 +25,10 @@ async def generate(p:lab.Probe,db:DB,scope:User):
 async def probe(p:lab.Probe,db:DB,scope:User):
     owner=scope.user.id
     await lab.bind(db,owner,p)
+    path=await gates.linked(db,owner,p)
     tests=lab.test_source(p)
     result=await lab.suite(owner,p.source,tests)
-    return await lab.record(db,owner,p,"probe",dict(**result,tests=tests,cases=[c.model_dump() for c in p.cases],
+    return await lab.record(db,owner,p,"probe",dict(**result,path=path,tests=tests,cases=[c.model_dump() for c in p.cases],
                        function=p.function,source_hash=lab.digest(p.source),contract=p.contract))
 
 @router.post("/mutation")
@@ -68,3 +69,28 @@ async def contract(p:contracts.Contract,db:DB,scope:User):
     import asyncio
     files,_=await snapshot(db,scope.user.id,p.folder) if p.folder else ({},None)
     return await lab.record(db,scope.user.id,p,"contract",await asyncio.to_thread(contracts.compare,p,files))
+
+@router.post("/rules")
+async def rules(p:gates.Rules,db:DB,scope:User):
+    if p.review_id or any(not x.strip() or len(x)>100 for x in p.blocked):
+        raise HTTPException(422,"请按仓库设置有效文本规则")
+    return await lab.record(db,scope.user.id,p,"policy",dict(rules=p.model_dump(mode="json")))
+
+
+@router.get("/rules")
+async def read_rules(repo:str,db:DB,scope:User):
+    row=await gates.latest(db,scope.user.id,repo,"policy")
+    return row.data["rules"] if row else gates.Rules(repo=repo)
+
+
+@router.get("/gate/{key}")
+async def gate(key:UUID,db:DB,scope:User,sha:str|None=None):
+    from fastapi.responses import JSONResponse
+    result=await gates.evaluate(db,scope.user.id,key)
+    if sha is not None:
+        import re
+        if not re.fullmatch(r"[0-9a-fA-F]{40}",sha) or result["sha"]!=sha:
+            raise HTTPException(409,"报告与提交不匹配")
+        if result["enforce"] and result["verdict"]!="eligible":
+            return JSONResponse(result,status_code=409)
+    return result
