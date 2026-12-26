@@ -16,6 +16,7 @@ class Route(BaseModel):
     model_config = ConfigDict(extra="forbid")
     owner: UUID
     verification: VerificationOptions
+    incremental: bool = False
     post_comment: bool = False
 
 

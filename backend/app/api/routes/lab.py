@@ -35,3 +35,20 @@ async def mutate(p:mutation.Mutation,db:DB,scope:User):
     owner=scope.user.id
     await lab.bind(db,owner,p)
     return await lab.record(db,owner,p,"mutation",await mutation.run(owner,p))
+
+@router.post("/delta")
+async def compare_reviews(p:lab.Context,db:DB,scope:User):
+    from app.services import incremental as inc
+    r=await lab.report(db,scope.user.id,p.review_id)
+    prev=await inc.previous(db,r)
+    if not prev:
+        raise HTTPException(404,"该 PR 暂无更早的已完成报告")
+    old=await inc.findings(db,prev.id)
+    new=await inc.findings(db,r.id)
+    info=(r.engineering or {}).get("delta")
+    if not info or info["previous"]!=str(prev.id):
+        _,info=inc.select_delta(prev.raw_diff,r.raw_diff,[])
+        info["skipped"]=[]
+        info["included"]=sorted(inc.sections(r.raw_diff))
+    return dict(previous=str(prev.id),before=prev.commit_sha,after=r.commit_sha,
+                files=info,issues=inc.compare(old,new,info))

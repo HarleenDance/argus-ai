@@ -89,6 +89,10 @@ async def run_review_task(
             commit_sha = review.commit_sha
             engineering = dict(review.engineering or {})
             options = review.verification_options
+            if engineering.get("incremental"):
+                from app.services.incremental import prepare
+                raw_diff,delta=await prepare(session,review)
+                if delta: engineering["delta"]=delta
 
             review.status = "parsing"
             await session.commit()
@@ -224,6 +228,11 @@ async def run_review_task(
                     llm_res, diff_res.processed_diff, truncated=diff_res.diff_truncated, repo=review_repo
                 )
 
+        partial = bool((engineering.get("delta") or {}).get("skipped"))
+        if partial:
+            if review_output.verdict=="approve":
+                review_output.verdict="comment"
+            review_output.summary+=" · 本次为增量审查，跳过文件的风险需另行核对。"
         # Step 3: persisting
         async with factory() as session:
             res = await session.execute(select(Review).where(Review.id == review_id))
@@ -284,7 +293,7 @@ async def run_review_task(
                 publish = await pr_policy.current(review_repo, review_pr_number, commit_sha)
                 engineering["comment"] = "failed" if publish else "skipped_changed_or_unavailable"
                 markdown = pr_policy.summary(commit_sha, issue_rows, verification.trace if verification else {},
-                                             llm_res.is_fallback, diff_res.diff_truncated)
+                                             llm_res.is_fallback, diff_res.diff_truncated or partial)
             else:
                 markdown = github_service.format_pr_review_markdown(preview_review, issue_rows)
             if publish:

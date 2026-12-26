@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.45.0';
+export const CURRENT_VERSION = 'v0.46.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.46.0',
+    title: '同一 PR 按文件增量审查',
+    date: '2026-12-26',
+    isMajor: false,
+    isLive: true,
+    summary: '对照本人同一 PR 的两次提交，保留未处理文件与可定位的关联调用。',
+    items: [{ type: 'feat', text: '默认全量审查，增量模式只提供局部结论。未再报告的问题标为待复验。', pr: 'review' }],
+  },
   {
     version: 'v0.45.0',
     title: '变异测试识别无效断言',

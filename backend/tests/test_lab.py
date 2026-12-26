@@ -37,3 +37,14 @@ async def test_mutant_score_excludes_incomplete(monkeypatch):
     result=await mutation.run(None,p)
     assert result["score"]==0.5 and result["valid"]==2
     assert (await mutation.run(None,p))["score"] is None
+
+def test_delta_preserves_unresolved_and_removed():
+    from app.services.incremental import select_delta
+    def change(name,x):
+        return f"diff --git a/{name} b/{name}\n--- a/{name}\n+++ b/{name}\n@@ -1 +1 @@\n-x\n+{x}\n"
+    a,b,c=[change(k,1) for k in "abc"]
+    new=change("a",2)+b+c
+    text,meta=select_delta(a+b+c,new,["b"])
+    assert meta["skipped"]==["c"] and "b/b" in text
+    assert not select_delta(a+b+c,new,["b"],["c"])[1]["skipped"]
+    assert not select_delta(a+b+c,a+b,[])[1]["skipped"]

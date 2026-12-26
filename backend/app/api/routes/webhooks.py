@@ -172,7 +172,7 @@ async def handle_github_webhook(
             raise HTTPException(409, "PR head changed while loading diff")
     review = Review(
         owner_id=owner_id, verification_options=options,
-        engineering={"pr_policy": True, "comment": "pending" if route.post_comment else "off"} if route else None,
+        engineering={"pr_policy": True, "incremental":route.incremental, "comment": "pending" if route.post_comment else "off"} if route else None,
         title=f"PR #{pr.number}: {pr.title}"[:255],
         source="github_webhook",
         repo_name=repo[:255],

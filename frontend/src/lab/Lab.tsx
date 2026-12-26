@@ -39,7 +39,17 @@ function Mutate({ctx}:{ctx:Scope}){
  <small>未检出可能源于等价变异或测试不足。超时和无效执行不计入分母。</small>
  </fieldset>
 }
-const sections=['反例测试','变异测试'];
+function Delta({ctx}:{ctx:Scope}){
+ const [d,set]=useState<{previous:string;before:string;after:string;files:Record<string,string[]>;issues:{path:string;title:string;state:string}[]}>(),{run,notice,busy}=useRun();
+ return <div className={card}><h2 className="font-bold">PR 增量审查</h2><p>从 PR 报告带入审查 ID，与本账号相同仓库和 PR 的上一份报告比较。管理员可在仓库绑定中开启 incremental。</p>
+ <button className={btn} disabled={busy||!ctx.review_id} onClick={()=>run(async()=>set(await post('delta',ctx)))}>对比最近两次提交</button>{notice}
+ {d&&<><a className="text-indigo-500" href={'/reports/'+d.previous}>{d.before?.slice(0,10)} → {d.after?.slice(0,10)}</a>
+ {['changed','included','skipped','removed'].map((k,i)=><p key={k}>{['变化','送审候选','跳过','移出差异'][i]} · {d.files[k].join('、')||'—'}</p>)}
+ {d.issues.map((x,i)=><p key={i}>{({new:'新增',retained:'仍存在',skipped:'未复查',recheck:'待复验'} as Record<string,string>)[x.state]} · {x.path} · {x.title}</p>)}
+ <small>按路径、类别和标题对照。未再次报告不能证明已修复。</small></>}
+ </div>
+}
+const sections=['反例测试','变异测试','增量审查'];
 export function Lab(){
  const params=new URLSearchParams(location.search);
  const [repo,change]=useState(params.get('repo')||'demo/orders'),[review,id]=useState(params.get('review')||'');
@@ -53,5 +63,6 @@ export function Lab(){
  <div key={repo+review}>
  {index===0&&<Probes ctx={ctx}/>}
  {index===1&&<Mutate ctx={ctx}/>}
+ {index===2&&<Delta ctx={ctx}/>}
  </div></section>
 }
