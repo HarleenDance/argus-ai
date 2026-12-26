@@ -61,3 +61,16 @@ async def test_batch_preserves_baseline(monkeypatch):
     assert not (await b.check(new,new))[0]
     with pytest.raises(HTTPException):
         b.changes(old,[b.Edit(path="../a.py",content="pass")])
+
+def test_contract_risks_and_consumers():
+    from app.services.contracts import compare,Contract
+    def doc(req):
+        return {"openapi":"3.0.1","paths":{"/orders/{id}":{"get":{"responses":{"200":{}},
+          "parameters":[dict(name="key",schema={"type":"string"},required=req,**{"in":"query"})]}}}}
+    p=Contract(repo="repo",before=doc(False),after=doc(True))
+    row=compare(p,{"a.ts":"fetch('/orders/1')"})["rows"][0]
+    assert row["callers"]==["a.ts:1"] and row["reason"]=="required_changed"
+    p.after["paths"]={}
+    assert compare(p,{})["rows"][0]["reason"]=="endpoint_removed"
+    p.after["paths"]={"/x":{"$ref":"https://example.com/test"}}
+    with pytest.raises(HTTPException):compare(p,{})

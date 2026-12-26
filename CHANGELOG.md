@@ -2,6 +2,12 @@
 
 [首页](README.md) · [GitHub 发布页](https://github.com/HarleenDance/argus-ai/releases) · [提交规范](CONTRIBUTING.md)
 
+## v0.48.0 · API 契约变化与调用方线索
+
+2026-12-26 · 支持比较 OpenAPI 3 JSON 中的接口、参数、成功响应和枚举变化。
+
+可选工作区按路径查找潜在调用方，拒绝外部引用及未支持的复杂结构。
+
 ## v0.47.0 · 多文件修复预览、验证与整批写入
 
 2026-12-26 · 支持编辑本人工作区同级 Python 模块和测试，也可按需请求模型草稿。

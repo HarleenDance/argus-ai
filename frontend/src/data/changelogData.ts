@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.47.0';
+export const CURRENT_VERSION = 'v0.48.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.48.0',
+    title: 'API 契约变化与调用方线索',
+    date: '2026-12-26',
+    isMajor: false,
+    isLive: true,
+    summary: '支持比较 OpenAPI 3 JSON 中的接口、参数、成功响应和枚举变化。',
+    items: [{ type: 'feat', text: '可选工作区按路径查找潜在调用方，拒绝外部引用及未支持的复杂结构。', pr: 'review' }],
+  },
   {
     version: 'v0.47.0',
     title: '多文件修复预览、验证与整批写入',

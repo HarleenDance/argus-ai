@@ -4,7 +4,7 @@ from fastapi import APIRouter,Depends,HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import ViewScope,resolve_view_scope
 from app.db.session import get_db
-from app.services import lab, mutation, batch_fix
+from app.services import contracts, lab, mutation, batch_fix
 
 router=APIRouter(prefix="/lab",tags=["quality"])
 DB=Annotated[AsyncSession,Depends(get_db)]
@@ -61,3 +61,10 @@ async def batch(p:batch_fix.Batch,db:DB,scope:User):
 @router.post("/batch/{key}/apply")
 async def apply_batch(key:UUID,db:DB,scope:User):
     return await batch_fix.apply(db,scope.user.id,key)
+
+@router.post("/contracts")
+async def contract(p:contracts.Contract,db:DB,scope:User):
+    from app.services.review_context import snapshot
+    import asyncio
+    files,_=await snapshot(db,scope.user.id,p.folder) if p.folder else ({},None)
+    return await lab.record(db,scope.user.id,p,"contract",await asyncio.to_thread(contracts.compare,p,files))
