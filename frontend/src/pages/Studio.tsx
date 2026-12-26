@@ -1,3 +1,4 @@
+import { tr, Language } from '../lab/locale';
 import { useEffect, useState } from 'react';
 import { request } from '../lib/api';
 import { Network } from 'lucide-react';
@@ -32,10 +33,15 @@ type Impact = {
 };
 import { Architecture } from '../lab/Architecture';
 import { Lab } from '../lab/Lab';
-const tabs = ['代码图谱', '缺陷记忆', '需求核对','验证中心'];
+const tabs = [
+  tr('代码图谱', 'Code graph'),
+  tr('缺陷记忆', 'Defect memory'),
+  tr('需求核对', 'Requirements'),
+  tr('验证中心', 'Validation lab'),
+];
 export function Studio() {
-  const [tab, choose] = useState(new URLSearchParams(location.search).has('review')?tabs[3]:tabs[0]);
-  const [folder, setFolder] = useState(new URLSearchParams(location.search).get('folder')||'');
+  const [tab, choose] = useState(new URLSearchParams(location.search).has('review') ? tabs[3] : tabs[0]);
+  const [folder, setFolder] = useState(new URLSearchParams(location.search).get('folder') || '');
   const [data, set] = useState<Graph>();
   const [diff, edit] = useState('');
   const [affected, show] = useState<Impact>();
@@ -78,7 +84,7 @@ export function Studio() {
     return (
       <div className="min-w-0 flex-1 space-y-2">
         <b>
-          {incoming ? '调用方 →' : '→ 下游调用'} · {rows.length}
+          {incoming ? tr('调用方 →', 'Callers →') : tr('→ 下游调用', '→ Dependencies')} · {rows.length}
         </b>
         {rows.map((e, i) => {
           const n = nodes.find((n) => n.id === (incoming ? e.from : e.to));
@@ -94,8 +100,12 @@ export function Studio() {
                   {n.path}:{n.line}
                 </p>
                 <small>
-                  {e.kind === 'import' ? '导入解析' : e.kind === 'name' ? '同名推测' : '同文件'} · 调用行{' '}
-                  {e.line}
+                  {e.kind === 'import'
+                    ? tr('导入解析', 'Import')
+                    : e.kind === 'name'
+                      ? tr('同名推测', 'Name match')
+                      : tr('同文件', 'Same file')}{' '}
+                  {tr('· 调用行', '· Call at ')} {e.line}
                 </small>
               </button>
             )
@@ -108,7 +118,7 @@ export function Studio() {
     <main className="mx-auto max-w-7xl space-y-5 text-sm text-slate-700 dark:text-zinc-200">
       <h1 className="flex items-center gap-3 text-2xl font-bold">
         <Network className="text-indigo-500" />
-        质量工作台
+        {tr('质量工作台', 'Quality workspace')} <Language />
       </h1>
       <div className="flex flex-wrap gap-2">
         {tabs.map((t) => (
@@ -117,7 +127,7 @@ export function Studio() {
           </button>
         ))}
       </div>
-      {tab === tabs[3] && <Lab/>}
+      {tab === tabs[3] && <Lab />}
       {tab === tabs[2] && <Matrix folder={folder} />}
       {tab === tabs[1] && <Memories path={current?.path || ''} />}
       {tab === tabs[0] && (
@@ -126,7 +136,7 @@ export function Studio() {
             <input
               className={field + ' flex-1'}
               disabled={busy}
-              placeholder="工作区目录，例如 orders"
+              placeholder={tr('工作区目录，例如 orders', 'Workspace folder, e.g. orders')}
               value={folder}
               onChange={(e) => {
                 setFolder(e.target.value);
@@ -134,44 +144,51 @@ export function Studio() {
               }}
             />
             <button className={action} disabled={busy || !folder.trim()} onClick={load}>
-              {busy ? '正在解析…' : '构建图谱'}
+              {busy ? tr('正在解析…', 'Parsing…') : tr('构建图谱', 'Build graph')}
             </button>
             <p className="w-full text-xs text-slate-500">
-              从本人工作区读取快照。支持 Python、Java、Go、TypeScript 和
-              JavaScript。静态调用关系无法证明运行时路径。
+              {tr(
+                '从本人工作区读取快照。支持 Python、Java、Go、TypeScript 和\n              JavaScript。静态调用关系无法证明运行时路径。',
+                'Reads your workspace snapshot. Supports Python, Java, Go, TypeScript and JavaScript. Static links may differ at runtime.',
+              )}
             </p>
           </div>
           {error && <p role="alert">{error}</p>}
           {data && (
             <>
-            <Architecture g={data} select={select}/>
+              <Architecture g={data} select={select} />
               <p className="font-mono">
-                {nodes.length} 个符号 · {data.edges.length} 处调用 · 略过 {data.skipped.length} 个文件与{' '}
-                {data.ambiguous} 处歧义 · {data.snapshot.slice(0, 12)}
+                {nodes.length} {tr('个符号 ·', ' symbols · ')} {data.edges.length}{' '}
+                {tr('处调用 · 略过', ' calls · skipped ')} {data.skipped.length}{' '}
+                {tr('个文件与', ' files and ')} {data.ambiguous} {tr('处歧义 ·', ' ambiguous references · ')}{' '}
+                {data.snapshot.slice(0, 12)}
               </p>
               {data.skipped.length > 0 && (
                 <details>
-                  <summary>查看略过的文件</summary>
+                  <summary>{tr('查看略过的文件', 'Skipped files')}</summary>
                   {data.skipped.join(' · ')}
                 </details>
               )}
               <details className={panel}>
                 <summary className="cursor-pointer font-semibold">
-                  变更影响分析 · 从改动行追踪接口与测试
+                  {tr('变更影响分析 · 从改动行追踪接口与测试', 'Change impact · Trace endpoints and tests')}
                 </summary>
                 <textarea
                   className={field + ' my-3 w-full font-mono text-xs'}
                   rows={5}
                   value={diff}
                   disabled={busy}
-                  placeholder="粘贴 unified diff，路径相对于目录，工作区应为修改后的版本"
+                  placeholder={tr(
+                    '粘贴 unified diff，路径相对于目录，工作区应为修改后的版本',
+                    'Paste a unified diff relative to the updated folder',
+                  )}
                   onChange={(e) => {
                     edit(e.target.value);
                     show(undefined);
                   }}
                 />
                 <button className={action} disabled={busy || !diff.trim()} onClick={analyze}>
-                  分析影响
+                  {tr('分析影响', 'Analyze impact')}
                 </button>
                 {affected && (
                   <div className="mt-3 space-y-2">
@@ -181,9 +198,13 @@ export function Studio() {
                       </p>
                     ))}
                     <p>
-                      {affected.rows.length} 个候选符号 · 最多追踪六层 ·{' '}
+                      {affected.rows.length}{' '}
+                      {tr('个候选符号 · 最多追踪六层 ·', ' candidate symbols · Up to six hops · ')}{' '}
                       {affected.rows.filter((r) => nodes.find((n) => n.id === r.id)?.test).length}{' '}
-                      个建议复跑测试。结果不代表实际覆盖率。
+                      {tr(
+                        '个建议复跑测试。结果不代表实际覆盖率。',
+                        ' suggested tests. Actual coverage may differ.',
+                      )}
                     </p>
                     {affected.rows.map((r) => {
                       const n = nodes.find((n) => n.id === r.id);
@@ -196,18 +217,19 @@ export function Studio() {
                           >
                             <b>
                               {n.test
-                                ? '建议复跑'
+                                ? tr('建议复跑', 'Retest ')
                                 : n.routes.length
-                                  ? '接口 ' + n.routes.join(' ')
+                                  ? tr('接口', 'Endpoint ') + n.routes.join(' ')
                                   : r.via.length
-                                    ? '调用方'
-                                    : '直接改动'}{' '}
+                                    ? tr('调用方', 'Caller')
+                                    : tr('直接改动', 'Direct change')}{' '}
                               · {n.name}
                             </b>{' '}
-                            · {r.inferred ? '含同名推测' : '静态定位'}
+                            · {r.inferred ? tr('含同名推测', 'Inferred') : tr('静态定位', 'Static match')}
                             <span className="block text-xs opacity-75">
-                              {r.via.map((e) => e.from + ' (调用行 ' + e.line + ') → ')}
-                              {r.via[r.via.length - 1]?.to || n.id} · 修改行 {r.changed_line}
+                              {r.via.map((e) => e.from + tr('(调用行', '(call at ') + e.line + ') → ')}
+                              {r.via[r.via.length - 1]?.to || n.id} {tr('· 修改行', '· Changed line ')}{' '}
+                              {r.changed_line}
                             </span>
                           </button>
                         )
@@ -220,7 +242,7 @@ export function Studio() {
                 <aside className={panel + ' max-h-[550px] overflow-auto'}>
                   <input
                     className={field + ' mb-3 w-full'}
-                    placeholder="筛选函数或路径"
+                    placeholder={tr('筛选函数或路径', 'Filter function or path')}
                     value={filter}
                     onChange={(e) => find(e.target.value)}
                   />
@@ -249,12 +271,18 @@ export function Studio() {
                     <div className="flex flex-col items-stretch gap-3 md:flex-row md:items-center">
                       {links(true)}
                       <div className="min-w-0 flex-1 break-all rounded-xl bg-indigo-600 p-4 text-white">
-                        <span className="text-xs">{current.test ? '测试' : '当前符号'}</span>
+                        <span className="text-xs">
+                          {current.test ? tr('测试', 'Test') : tr('当前符号', 'Current symbol')}
+                        </span>
                         <h2 className="text-lg font-bold">{current.name}</h2>
                         {current.routes.map((r) => (
                           <div key={r}>{r}</div>
                         ))}
-                        {current.tables.length > 0 && <p>SQL 表线索 · {current.tables.join(' / ')}</p>}
+                        {current.tables.length > 0 && (
+                          <p>
+                            {tr('SQL 表线索 ·', 'SQL table hints ·')} {current.tables.join(' / ')}
+                          </p>
+                        )}
                       </div>
                       {links(false)}
                     </div>
@@ -262,7 +290,7 @@ export function Studio() {
                       {current.path}:{current.line}
                     </p>
                     <button className={field} onClick={() => choose(tabs[1])}>
-                      查看或登记此文件的历史缺陷
+                      {tr('查看或登记此文件的历史缺陷', 'Open defect history for this file')}
                     </button>
                     <pre className="overflow-auto rounded-xl bg-slate-950 p-4 text-xs leading-6 text-teal-200">
                       {current.code}
@@ -320,17 +348,29 @@ function Memories({ path }: { path: string }) {
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <div className={panel + ' space-y-3'}>
-        <h2 className="font-bold">{draft.id ? '更正缺陷记忆' : '登记已确认的根因'}</h2>
-        <p>仅本人、同仓库、有效期内的记录参与匹配。请勿填写凭据或隐私数据。</p>
+        <h2 className="font-bold">
+          {draft.id
+            ? tr('更正缺陷记忆', 'Correct defect memory')
+            : tr('登记已确认的根因', 'Save confirmed cause')}
+        </h2>
+        <p>
+          {tr(
+            '仅本人、同仓库、有效期内的记录参与匹配。请勿填写凭据或隐私数据。',
+            'Only active records for your account and repository are eligible. Omit private data and credentials.',
+          )}
+        </p>
         {(['repo', 'path', 'cause', 'remedy'] as const).map((key, i) => (
           <textarea
             rows={i < 2 ? 1 : 3}
             key={key}
             className={field + ' w-full'}
             placeholder={
-              ['仓库名，与新审查一致', '文件相对路径', '人工确认的根因，含关键函数名', '修复办法与复现条件'][
-                i
-              ]
+              [
+                tr('仓库名，与新审查一致', 'Repository used for reviews'),
+                tr('文件相对路径', 'Relative path'),
+                tr('人工确认的根因，含关键函数名', 'Confirmed cause and key function names'),
+                tr('修复办法与复现条件', 'Fix and reproduction steps'),
+              ][i]
             }
             value={draft[key]}
             onChange={(e) => set({ ...draft, [key]: e.target.value })}
@@ -338,7 +378,7 @@ function Memories({ path }: { path: string }) {
         ))}
         <div className="flex flex-wrap items-center gap-3">
           <label>
-            保存后有效{' '}
+            {tr('保存后有效', 'Keep for ')}{' '}
             <input
               type="number"
               className={field + ' w-20'}
@@ -347,7 +387,7 @@ function Memories({ path }: { path: string }) {
               value={draft.days}
               onChange={(e) => set({ ...draft, days: Number(e.target.value) })}
             />{' '}
-            天
+            {tr('天', ' days')}
           </label>
           <label>
             <input
@@ -355,21 +395,24 @@ function Memories({ path }: { path: string }) {
               checked={draft.active}
               onChange={(e) => set({ ...draft, active: e.target.checked })}
             />{' '}
-            启用
+            {tr('启用', 'Enabled')}
           </label>
           <button className={action} disabled={busy} onClick={save}>
-            确认保存
+            {tr('确认保存', 'Save')}
           </button>
           {draft.id && (
             <button className={field} onClick={() => set(initial)}>
-              取消编辑
+              {tr('取消编辑', 'Cancel edit')}
             </button>
           )}
         </div>
         {error && <p role="alert">{error}</p>}
       </div>
       <div className="space-y-3">
-        <p>个人记录 · 点击更正或停用{path ? ' · ' + path + ' 优先' : ''}</p>
+        <p>
+          {tr('个人记录 · 点击更正或停用', 'Personal records · Click to edit or disable')}
+          {path ? ' · ' + path + tr('优先', ' first') : ''}
+        </p>
         {rows
           .slice()
           .sort((a, b) => Number(b.path === path) - Number(a.path === path))
@@ -386,10 +429,10 @@ function Memories({ path }: { path: string }) {
               <p className="text-teal-600">{m.remedy}</p>
               <small>
                 {!m.active
-                  ? '已停用'
+                  ? tr('已停用', 'Disabled')
                   : Date.parse(m.expires!) <= Date.now()
-                    ? '已到期'
-                    : '有效至 ' + new Date(m.expires!).toLocaleDateString()}
+                    ? tr('已到期', 'Expired')
+                    : tr('有效至', 'Valid until ') + new Date(m.expires!).toLocaleDateString()}
               </small>
             </button>
           ))}
@@ -447,11 +490,13 @@ function Matrix({ folder }: { folder: string }) {
   }
   return (
     <section className={panel + ' space-y-4'}>
-      <h2 className="font-bold">验收条件 → 实现 → 测试</h2>
+      <h2 className="font-bold">
+        {tr('验收条件 → 实现 → 测试', 'Acceptance criteria → Implementation → Tests')}
+      </h2>
       <fieldset disabled={busy} className="space-y-3">
         <input
           className={field + ' w-full'}
-          placeholder="工作区目录"
+          placeholder={tr('工作区目录', 'Workspace folder')}
           value={root}
           onChange={(e) => {
             setRoot(e.target.value);
@@ -468,7 +513,9 @@ function Matrix({ folder }: { folder: string }) {
             }
           }}
         >
-          <option value="">从我的需求任务导入，或在下方填写</option>
+          <option value="">
+            {tr('从我的需求任务导入，或在下方填写', 'Import criteria from a task or enter them below')}
+          </option>
           {source.map((s, i) => (
             <option value={i} key={i}>
               {s.title}
@@ -477,7 +524,10 @@ function Matrix({ folder }: { folder: string }) {
         </select>
         <textarea
           className={field + ' w-full'}
-          placeholder="每行一条验收条件，最多 12 条。带上函数、接口或业务关键词有助于定位。"
+          placeholder={tr(
+            '每行一条验收条件，最多 12 条。带上函数、接口或业务关键词有助于定位。',
+            'One per line, up to 12. Include function names or keywords.',
+          )}
           rows={4}
           value={criteria}
           onChange={(e) => {
@@ -486,21 +536,28 @@ function Matrix({ folder }: { folder: string }) {
           }}
         />
         <button className={action} disabled={!root || !criteria.trim()} onClick={() => run()}>
-          本地预览
+          {tr('本地预览', 'Local preview')}
         </button>
         {result && (
           <button className={field + ' ml-2'} onClick={() => run(true)}>
-            发送条件与下方片段给模型核对（可能计费）
+            {tr(
+              '发送条件与下方片段给模型核对（可能计费）',
+              'Send criteria and snippets to model (may incur charges)',
+            )}
           </button>
         )}
       </fieldset>
-      {busy && <p>正在核对…</p>}
+      {busy && <p>{tr('正在核对…', 'Checking…')}</p>}
       {error && <p role="alert">{error}</p>}
       {result && (
         <>
           <p>
-            快照 {result.snapshot.slice(0, 12)} · 跳过 {result.skipped.length} 个文件 ·
-            仅静态线索，未执行测试。展开查看引用。
+            {tr('快照', 'Snapshot ')} {result.snapshot.slice(0, 12)} {tr('· 跳过', '· Skipped ')}{' '}
+            {result.skipped.length}{' '}
+            {tr(
+              '个文件 ·\n            仅静态线索，未执行测试。展开查看引用。',
+              ' files · Static hints only. Tests were not executed. Expand to inspect citations.',
+            )}
           </p>
           {result.rows.map((r, i) => (
             <article key={i} className={panel + ' space-y-2'}>
@@ -511,14 +568,14 @@ function Matrix({ folder }: { folder: string }) {
               <div className="grid gap-3 md:grid-cols-2">
                 {[false, true].map((t) => (
                   <div key={String(t)} className="min-w-0 space-y-1">
-                    <b>{t ? '测试' : '实现'}</b>
+                    <b>{t ? tr('测试', 'Test') : tr('实现', 'Implementation')}</b>
                     {r.evidence
                       .filter((e) => e.test === t)
                       .map((e) => (
                         <details key={e.id} className="break-all">
                           <summary className="cursor-pointer">
                             [{e.id}] {e.path}:{e.line}
-                            {r.decision?.citations.includes(e.id) ? ' · 已引用' : ''}
+                            {r.decision?.citations.includes(e.id) ? tr('· 已引用', '· Cited') : ''}
                           </summary>
                           <pre className="overflow-auto bg-slate-950 p-2 text-xs text-teal-200">{e.code}</pre>
                         </details>
@@ -529,13 +586,13 @@ function Matrix({ folder }: { folder: string }) {
               {r.decision && (
                 <p>
                   <b>
-                    模型判断 ·{' '}
+                    {tr('模型判断 ·', 'Model ·')}{' '}
                     {
                       {
-                        unknown: '待核实',
-                        partial: '部分支持',
-                        supported: '静态证据支持',
-                        conflict: '存在矛盾',
+                        unknown: tr('待核实', 'Unverified'),
+                        partial: tr('部分支持', 'Partial support'),
+                        supported: tr('静态证据支持', 'Static evidence'),
+                        conflict: tr('存在矛盾', 'Conflict'),
                       }[r.decision.status]
                     }
                   </b>

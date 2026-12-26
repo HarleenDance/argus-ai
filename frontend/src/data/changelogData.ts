@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.55.0';
+export const CURRENT_VERSION = 'v0.56.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.56.0',
+    title: '双语验证中心与免登录交互示例',
+    date: '2026-12-26',
+    isMajor: false,
+    isLive: true,
+    summary: '登录页、导航和质量工作台支持中英切换，无需账号或密钥即可体验边界反例与修复。',
+    items: [{ type: 'feat', text: '示例在浏览器本地计算，审查结论为模拟数据。原有业务详情和服务端提示仍以中文为主。', pr: 'review' }],
+  },
   {
     version: 'v0.55.0',
     title: '只分享统计摘要的可撤销链接',

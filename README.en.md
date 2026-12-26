@@ -6,6 +6,12 @@ Self-hosted code review and delivery tracking for developers and small teams. Pa
 
 ![A local review of the built-in SQL example with one finding and zero model tokens](docs/guide-images/review.png)
 
+## Try the boundary case
+
+[Download the offline demo](https://github.com/HarleenDance/argus-ai/releases/download/v0.56.0/Argus-AI-Demo-0.56.0.html) and open it in a browser. Switch to English, test age 18, then apply the sample patch. Both reviewers are simulated. The example computes the test results in your browser without sending code or calling a model.
+
+In a running instance, visit **/try** or choose **English** at sign-in. Open **Quality workspace → Validation lab** to import selected GitHub files at a pinned commit, test boundary cases, check mutations and API changes, verify multi-file Python patches or compare review configurations. Experiments can resume from saved steps. [Setup and limitations](docs/validation-lab.md) are available in Chinese. The sign-in page, navigation and quality workspace are bilingual. Other detail pages and server messages are primarily Chinese.
+
 ## What should I retest after a one-line change?
 
 Open the quality workspace and load the [order example](examples/verification). Follow the caller from the changed function to its HTTP endpoint and a proposed regression test. Static analysis labels name matches and reports snapshot mismatches. The requirements matrix places candidate implementation and test snippets side by side for inspection before an optional model call.
