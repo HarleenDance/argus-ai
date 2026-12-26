@@ -1,3 +1,4 @@
+import { Shared } from './lab/Share';
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
@@ -57,6 +58,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
 const AppRoutes: React.FC = () => {
   return (
     <Routes>
+      <Route path="/shared" element={<Shared />} />
       <Route path="/login" element={<LoginPage />} />
       <Route
         path="/"

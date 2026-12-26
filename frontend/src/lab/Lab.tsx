@@ -58,7 +58,8 @@ import {Experiment} from './Experiment';
 import {Incident} from './Incident';
 import {Health} from './Health';
 import {Repository} from './Repository';
-const sections=['反例测试','变异测试','增量审查','多文件修复', '契约检测', '质量门禁', '模型回归', '故障复盘', '效能趋势', '导入仓库'];
+import {Share} from './Share';
+const sections=['反例测试','变异测试','增量审查','多文件修复', '契约检测', '质量门禁', '模型回归', '故障复盘', '效能趋势', '导入仓库', '限时分享'];
 export function Lab(){
  const params=new URLSearchParams(location.search);
  const [repo,change]=useState(params.get('repo')||'demo/orders'),[review,id]=useState(params.get('review')||'');
@@ -80,5 +81,6 @@ export function Lab(){
  {index===7&&<Incident ctx={ctx}/>}
  {index===8&&<Health ctx={ctx}/>}
  {index===9&&<Repository ctx={ctx}/>}
+ {index===10&&<Share ctx={ctx}/>}
  </div></section>
 }

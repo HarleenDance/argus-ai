@@ -160,3 +160,31 @@ def test_repository_only_bounded_plain_source_blobs():
     assert allowed(item)
     for delta in [dict(path="../x.py"),dict(mode="120000"),dict(size=70000),dict(path=".env")]:
         assert not allowed({**item,**delta})
+
+@pytest.mark.asyncio
+async def test_expiring_private_snapshot_and_revoke(client,db_session):
+    import uuid
+    from app.models.review import Review
+    from app.db.base import utcnow
+    from .conftest import register_user,auth_headers
+    async def account(name):
+        res=(await register_user(client,name,name+"@example.com","Password123!")).json()
+        return uuid.UUID(res["user"]["id"]),auth_headers(res["access_token"])
+    owner,a=await account("shareone")
+    _,b=await account("sharetwo")
+    row=Review(owner_id=owner,title="private title",repo_name="secretProject",raw_diff="secret code",
+        status="completed",verdict="comment",completed_at=utcnow())
+    db_session.add(row)
+    await db_session.commit()
+    payload=dict(review_id=str(row.id))
+    path="/api/lab/shares"
+    assert (await client.post(path,json=payload,headers=b)).status_code==404
+    data=(await client.post(path,json=payload,headers=a)).json()
+    async def open_link(token):
+        return await client.post("/api/lab/public",json=dict(key=data["id"],token=token))
+    resp=await open_link(data["token"])
+    assert resp.status_code==200 and "secret" not in resp.text and "private" not in resp.text
+    assert (await open_link("x"*32)).status_code==404
+    assert (await client.delete(path+"/"+data["id"],headers=b)).status_code==404
+    assert (await client.delete(path+"/"+data["id"],headers=a)).status_code==200
+    assert (await open_link(data["token"])).status_code==404

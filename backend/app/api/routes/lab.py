@@ -4,7 +4,7 @@ from fastapi import APIRouter,Depends,HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import ViewScope,resolve_view_scope
 from app.db.session import get_db
-from app.services import repo_import, incidents, regression, gates, contracts, lab, mutation, batch_fix
+from app.services import sharing, repo_import, incidents, regression, gates, contracts, lab, mutation, batch_fix
 
 router=APIRouter(prefix="/lab",tags=["quality"])
 DB=Annotated[AsyncSession,Depends(get_db)]
@@ -134,3 +134,28 @@ async def health(repo:str,db:DB,scope:User,days:int=30):
 @router.post("/github")
 async def github_import(p:repo_import.Repo,db:DB,scope:User):
     return await repo_import.load(db,scope.user.id,p)
+
+@router.post("/shares")
+async def share(p:sharing.Share,db:DB,scope:User):
+    from fastapi.responses import JSONResponse
+    from fastapi.encoders import jsonable_encoder
+    return JSONResponse(jsonable_encoder(await sharing.create(db,scope.user.id,p)),headers={"Cache-Control":"no-store"})
+
+
+@router.get("/shares/{key}")
+async def links(key:UUID,db:DB,scope:User):
+    return await sharing.links(db,scope.user.id,key)
+
+
+@router.delete("/shares/{key}")
+async def revoke(key:UUID,db:DB,scope:User):
+    item=await lab.owned(db,scope.user.id,key,"share",True)
+    item.data={**item.data,"revoked":True}
+    await lab.commit(db,item)
+    return dict(revoked=True)
+
+
+@router.post("/public")
+async def public(p:sharing.Link,db:DB):
+    from fastapi.responses import JSONResponse
+    return JSONResponse(await sharing.read(db,p),headers={"Cache-Control":"no-store","Referrer-Policy":"no-referrer"})

@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.54.0';
+export const CURRENT_VERSION = 'v0.55.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.55.0',
+    title: '只分享统计摘要的可撤销链接',
+    date: '2026-12-26',
+    isMajor: false,
+    isLive: true,
+    summary: '按报告创建 1–168 小时的匿名访问链接，支持独立撤销。',
+    items: [{ type: 'feat', text: '公开页仅返回固定字段，排除源码、文件名、仓库、账号与模型自由文本。', pr: 'review' }],
+  },
   {
     version: 'v0.54.0',
     title: '按提交导入 GitHub 源文件与模块架构导航',
