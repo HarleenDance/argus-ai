@@ -22,7 +22,24 @@ function Probes({ctx}:{ctx:Scope}){
  {notice}{result&&<><strong>{result.status} · {result.coverage??'–'}% · {result.id}</strong><Output value={result.output}/><details><summary>复现测试</summary><Output value={result.tests}/></details></>}
  </fieldset>
 }
-const sections=['反例测试'];
+type Mutation={score:number|null;valid:number;killed:number;baseline:Run;rows:{line:number;before:string;after:string;state:string;output:string}[]};
+function Mutate({ctx}:{ctx:Scope}){
+ const [source,edit]=useState("def adult(age):\n    return age >= 18");
+ const [tests,write]=useState("from solution import adult\ndef test_adult():\n    assert adult(20)\n    assert not adult(16)");
+ const [limit,setLimit]=useState(4),[data,set]=useState<Mutation>(),{run,notice,busy}=useRun();
+ return <fieldset disabled={busy} className={card} onChange={()=>set(undefined)}>
+ <h2 className="font-bold">变异测试 · Python</h2>
+ <p>先跑原版，再逐个替换比较、算术或布尔运算符。试着添加 assert adult(18)，检查测试能否发现边界变化。</p>
+ <div className="grid gap-3 md:grid-cols-2"><Code label="被测代码" text={source} edit={edit}/><Code label="测试代码" text={tests} edit={write}/></div>
+ <div className={row}><label>最多变异数 <input className="w-16 bg-transparent" type="number" min={1} max={8} value={limit} onChange={e=>setLimit(Number(e.target.value))}/></label>
+ <button className={btn} onClick={()=>run(async()=>set(await post<Mutation>('mutation',{...ctx,source,tests,limit})))}>隔离运行变异测试</button></div>
+ {notice}{data&&<><p>基线 {data.baseline.status} · 发现 {data.killed} / {data.valid} · 变异得分 {data.score===null?'无有效样本':Math.round(100*data.score)+'%'}</p>
+ {data.baseline.status!=='passed'&&<Output value={data.baseline.output}/>}
+ {data.rows.map((r,i)=><details key={i} className={card}><summary className="cursor-pointer break-all">L{r.line} · {r.state==='survived'?'未检出':r.state==='killed'?'已检出':'结果不明'} · {r.before} → {r.after}</summary><Output value={r.output}/></details>)}</>}
+ <small>未检出可能源于等价变异或测试不足。超时和无效执行不计入分母。</small>
+ </fieldset>
+}
+const sections=['反例测试','变异测试'];
 export function Lab(){
  const params=new URLSearchParams(location.search);
  const [repo,change]=useState(params.get('repo')||'demo/orders'),[review,id]=useState(params.get('review')||'');
@@ -35,5 +52,6 @@ export function Lab(){
  <div className={row}>{sections.map((s,i)=><button key={s} className={index===i?btn:soft} onClick={()=>open(i)}>{s}</button>)}</div>
  <div key={repo+review}>
  {index===0&&<Probes ctx={ctx}/>}
+ {index===1&&<Mutate ctx={ctx}/>}
  </div></section>
 }

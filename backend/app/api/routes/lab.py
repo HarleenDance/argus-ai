@@ -4,7 +4,7 @@ from fastapi import APIRouter,Depends,HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import ViewScope,resolve_view_scope
 from app.db.session import get_db
-from app.services import lab
+from app.services import lab, mutation
 
 router=APIRouter(prefix="/lab",tags=["quality"])
 DB=Annotated[AsyncSession,Depends(get_db)]
@@ -29,3 +29,9 @@ async def probe(p:lab.Probe,db:DB,scope:User):
     result=await lab.suite(owner,p.source,tests)
     return await lab.record(db,owner,p,"probe",dict(**result,tests=tests,cases=[c.model_dump() for c in p.cases],
                        function=p.function,source_hash=lab.digest(p.source),contract=p.contract))
+
+@router.post("/mutation")
+async def mutate(p:mutation.Mutation,db:DB,scope:User):
+    owner=scope.user.id
+    await lab.bind(db,owner,p)
+    return await lab.record(db,owner,p,"mutation",await mutation.run(owner,p))

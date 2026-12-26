@@ -2,6 +2,12 @@
 
 [首页](README.md) · [GitHub 发布页](https://github.com/HarleenDance/argus-ai/releases) · [提交规范](CONTRIBUTING.md)
 
+## v0.45.0 · 变异测试识别无效断言
+
+2026-12-26 · 对小型 Python 函数逐次替换运算符，查看仍通过的变异。
+
+先验证基线，排除未执行样本，并在 CI 中运行真实隔离测试。
+
 ## v0.44.0 · 按业务预期主动寻找反例
 
 2026-12-26 · 验证中心支持本地边界输入、模型建议与可复现的 Python 测试。

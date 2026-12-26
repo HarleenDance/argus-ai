@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.44.0';
+export const CURRENT_VERSION = 'v0.45.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.45.0',
+    title: '变异测试识别无效断言',
+    date: '2026-12-26',
+    isMajor: false,
+    isLive: true,
+    summary: '对小型 Python 函数逐次替换运算符，查看仍通过的变异。',
+    items: [{ type: 'feat', text: '先验证基线，排除未执行样本，并在 CI 中运行真实隔离测试。', pr: 'review' }],
+  },
   {
     version: 'v0.44.0',
     title: '按业务预期主动寻找反例',
