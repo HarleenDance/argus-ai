@@ -1,0 +1,379 @@
+{
+  "dataset": "argus-public-1",
+  "engine": "fallback_review_diff + code_graph.impact",
+  "hashes": {
+    "impact.json": "49f6f566aa3413c9ec824a72f59da6df60fba94ea9444fadaf394e01fe8d7034",
+    "reviews.json": "fb1e099a066c0c128f5d120a98df223578fd96985efef5ce683c7adc73f68bbf"
+  },
+  "impact": {
+    "expected": 23,
+    "matched": 23,
+    "precision": 1.0,
+    "proposed": 23,
+    "recall": 1.0,
+    "rows": [
+      {
+        "detected": [
+          "analyze",
+          "graph",
+          "impact",
+          "parsed_nodes",
+          "python_nodes",
+          "read_graph"
+        ],
+        "extra": [],
+        "missing": [],
+        "seed": "node"
+      },
+      {
+        "detected": [
+          "analyze",
+          "graph",
+          "impact",
+          "read_graph"
+        ],
+        "extra": [],
+        "missing": [],
+        "seed": "python_nodes"
+      },
+      {
+        "detected": [
+          "analyze",
+          "graph",
+          "impact",
+          "read_graph"
+        ],
+        "extra": [],
+        "missing": [],
+        "seed": "parsed_nodes"
+      },
+      {
+        "detected": [
+          "analyze",
+          "impact",
+          "read_graph"
+        ],
+        "extra": [],
+        "missing": [],
+        "seed": "graph"
+      },
+      {
+        "detected": [
+          "analyze"
+        ],
+        "extra": [],
+        "missing": [],
+        "seed": "impact"
+      },
+      {
+        "detected": [
+          "compare",
+          "contract"
+        ],
+        "extra": [],
+        "missing": [],
+        "seed": "signatures"
+      },
+      {
+        "detected": [
+          "contract"
+        ],
+        "extra": [],
+        "missing": [],
+        "seed": "compare"
+      },
+      {
+        "detected": [
+          "list_defects",
+          "save_defect"
+        ],
+        "extra": [],
+        "missing": [],
+        "seed": "as_defect"
+      }
+    ],
+    "total": 8
+  },
+  "review": {
+    "false_positive_rate": 0.25,
+    "fn": 7,
+    "fp": 4,
+    "precision": 0.6923,
+    "recall": 0.5625,
+    "rows": [
+      {
+        "detected": true,
+        "evidence": [
+          {
+            "category": "bug",
+            "line": 2,
+            "title": "Unguarded division by 'len(xs)' may cause division by zero"
+          }
+        ],
+        "id": "average-risk",
+        "outcome": "TP"
+      },
+      {
+        "detected": false,
+        "evidence": [],
+        "id": "average-control",
+        "outcome": "TN"
+      },
+      {
+        "detected": true,
+        "evidence": [
+          {
+            "category": "bug",
+            "line": 2,
+            "title": "Unguarded division by 'count' may cause division by zero"
+          }
+        ],
+        "id": "ratio-risk",
+        "outcome": "TP"
+      },
+      {
+        "detected": false,
+        "evidence": [],
+        "id": "ratio-control",
+        "outcome": "TN"
+      },
+      {
+        "detected": true,
+        "evidence": [
+          {
+            "category": "bug",
+            "line": 2,
+            "title": "Direct division or modulo by literal zero"
+          }
+        ],
+        "id": "literal-risk",
+        "outcome": "TP"
+      },
+      {
+        "detected": false,
+        "evidence": [],
+        "id": "literal-control",
+        "outcome": "TN"
+      },
+      {
+        "detected": false,
+        "evidence": [],
+        "id": "bucket-risk",
+        "outcome": "FN"
+      },
+      {
+        "detected": false,
+        "evidence": [],
+        "id": "bucket-control",
+        "outcome": "TN"
+      },
+      {
+        "detected": true,
+        "evidence": [
+          {
+            "category": "bug",
+            "line": 2,
+            "title": "Unguarded division by 'size' may cause division by zero"
+          }
+        ],
+        "id": "pages-risk",
+        "outcome": "TP"
+      },
+      {
+        "detected": true,
+        "evidence": [
+          {
+            "category": "bug",
+            "line": 2,
+            "title": "Unguarded division by 'size' may cause division by zero"
+          }
+        ],
+        "id": "pages-control",
+        "outcome": "FP"
+      },
+      {
+        "detected": false,
+        "evidence": [],
+        "id": "age-risk",
+        "outcome": "FN"
+      },
+      {
+        "detected": false,
+        "evidence": [],
+        "id": "age-control",
+        "outcome": "TN"
+      },
+      {
+        "detected": false,
+        "evidence": [],
+        "id": "head-risk",
+        "outcome": "FN"
+      },
+      {
+        "detected": false,
+        "evidence": [],
+        "id": "head-control",
+        "outcome": "TN"
+      },
+      {
+        "detected": false,
+        "evidence": [],
+        "id": "sum-risk",
+        "outcome": "FN"
+      },
+      {
+        "detected": false,
+        "evidence": [],
+        "id": "sum-control",
+        "outcome": "TN"
+      },
+      {
+        "detected": true,
+        "evidence": [
+          {
+            "category": "bug",
+            "line": 3,
+            "title": "Unguarded division by 'n' may cause division by zero"
+          }
+        ],
+        "id": "unit-risk",
+        "outcome": "TP"
+      },
+      {
+        "detected": true,
+        "evidence": [
+          {
+            "category": "bug",
+            "line": 3,
+            "title": "Unguarded division by 'n' may cause division by zero"
+          }
+        ],
+        "id": "unit-control",
+        "outcome": "FP"
+      },
+      {
+        "detected": true,
+        "evidence": [
+          {
+            "category": "performance",
+            "line": 4,
+            "title": "Potential N+1 database query inside loop"
+          }
+        ],
+        "id": "batch-risk",
+        "outcome": "TP"
+      },
+      {
+        "detected": false,
+        "evidence": [],
+        "id": "batch-control",
+        "outcome": "TN"
+      },
+      {
+        "detected": true,
+        "evidence": [
+          {
+            "category": "performance",
+            "line": 3,
+            "title": "Potential N+1 database query inside loop"
+          }
+        ],
+        "id": "lookup-risk",
+        "outcome": "TP"
+      },
+      {
+        "detected": true,
+        "evidence": [
+          {
+            "category": "performance",
+            "line": 3,
+            "title": "Potential N+1 database query inside loop"
+          }
+        ],
+        "id": "lookup-control",
+        "outcome": "FP"
+      },
+      {
+        "detected": false,
+        "evidence": [],
+        "id": "cached-risk",
+        "outcome": "FN"
+      },
+      {
+        "detected": false,
+        "evidence": [],
+        "id": "cached-control",
+        "outcome": "TN"
+      },
+      {
+        "detected": false,
+        "evidence": [],
+        "id": "default-risk",
+        "outcome": "FN"
+      },
+      {
+        "detected": false,
+        "evidence": [],
+        "id": "default-control",
+        "outcome": "TN"
+      },
+      {
+        "detected": true,
+        "evidence": [
+          {
+            "category": "bug",
+            "line": 3,
+            "title": "Unguarded division by 'divisor' may cause division by zero"
+          }
+        ],
+        "id": "weight-risk",
+        "outcome": "TP"
+      },
+      {
+        "detected": true,
+        "evidence": [
+          {
+            "category": "bug",
+            "line": 3,
+            "title": "Unguarded division by 'divisor' may cause division by zero"
+          }
+        ],
+        "id": "weight-control",
+        "outcome": "FP"
+      },
+      {
+        "detected": true,
+        "evidence": [
+          {
+            "category": "bug",
+            "line": 3,
+            "title": "Unguarded division by 'n' may cause division by zero"
+          }
+        ],
+        "id": "delay-risk",
+        "outcome": "TP"
+      },
+      {
+        "detected": false,
+        "evidence": [],
+        "id": "delay-control",
+        "outcome": "TN"
+      },
+      {
+        "detected": false,
+        "evidence": [],
+        "id": "window-risk",
+        "outcome": "FN"
+      },
+      {
+        "detected": false,
+        "evidence": [],
+        "id": "window-control",
+        "outcome": "TN"
+      }
+    ],
+    "tn": 12,
+    "total": 32,
+    "tp": 9
+  }
+}

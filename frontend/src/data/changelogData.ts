@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.57.0';
+export const CURRENT_VERSION = 'v0.58.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.58.0',
+    title: '可复现公开评测与线程调用追踪',
+    date: '2026-12-26',
+    isMajor: false,
+    isLive: true,
+    summary: '发布 32 条规则审查样本、8 个真实源码探针、离线交互报告和盲测评分入口。',
+    items: [{ type: 'feat', text: '修复 Python 线程回调和导入别名误连，保留修正前结果。公开回归集参与调试，不能代表真实模型表现。', pr: 'review' }],
+  },
   {
     version: 'v0.57.0',
     title: '从项目目录直达变更审查',

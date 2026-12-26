@@ -164,6 +164,9 @@ export function Demo() {
             <ArrowRight size={18} />
           </button>
         </div>
+        <a href={location.protocol === 'file:' ? 'https://github.com/HarleenDance/argus-ai/tree/v0.58.0/benchmarks' : '/benchmark.html'} className="inline-block text-sm font-medium text-teal-300 underline">
+          {tr('查看公开评测与漏报样本 →', 'Explore public benchmarks and missed cases (Chinese) →')}
+        </a>
       </div>
     </main>
   );

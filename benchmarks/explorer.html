@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Argus AI · 公开评测 01</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#172443;font:15px/1.7 system-ui,sans-serif}
+header{background:linear-gradient(115deg,#101c34,#173447);color:white;padding:46px 0 70px}
+main,.wrap{width:min(1090px,92%);margin:auto}main{margin-top:-38px;padding-bottom:56px}
+h1{font-size:clamp(28px,5vw,48px);letter-spacing:-1px;margin:10px 0}h2{margin:0;font-size:20px}
+small{letter-spacing:2px;color:#62e4c4;font-weight:bold}p{margin:9px 0}header p{color:#dae4eb;max-width:795px}
+section,article{border:1px solid #dde4ee;background:white;border-radius:16px;padding:22px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}article{font-weight:600}
+strong{display:block;font-size:30px}em{font-size:13px;color:#586681;font-style:normal}
+.bar{display:flex;height:10px;overflow:hidden;border-radius:12px;margin:15px 0}.TP{background:#09796d}.TN{background:#5168b0}.FP{background:#ad6302}.FN{background:#bf4255}
+button,input{font:inherit;padding:6px 13px;border-radius:9px;border:1px solid #ccd4e0;background:white;color:#293c60;max-width:100%}
+button{cursor:pointer}button[aria-pressed=true]{background:#182747;color:white;border-color:#182747}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}details{border-top:1px solid #e0e6ec;padding:12px 0;overflow-wrap:anywhere}
+summary{cursor:pointer}b{color:white;border-radius:6px;padding:3px 8px;font-size:13px;margin-right:10px}
+pre{background:#121f36;color:#bfe8df;padding:16px;border-radius:9px;overflow:auto}a{color:#2d57a5}
+@media(max-width:700px){.grid{grid-template-columns:1fr 1fr;gap:8px}section,article{padding:14px}strong{font-size:24px}body{font-size:14px}}
+</style>
+<header><div class="wrap"><small>ARGUS AI　 /　 PUBLIC BENCHMARK　 01</small>
+<h1>一次静态审查，会漏掉什么？</h1>
+<p>16 对人工设计的 Python 变更，另有 8 个来自公开源码的调用关系探针。这里测量本地规则和图谱解析，没有调用大模型。样本规模小、题型分布人为设定，结果不能外推为生产准确率。</p></div></header>
+<main>
+<div class="grid" id="cards"></div>
+<section><h2>01　逐条核对审查结果</h2>
+<p>每个补丁只计一次。任何告警都算报出，未核验告警定位或归因。规则只读补丁，业务预期用于人工标注。</p>
+<div class="bar" id="bar"></div>
+<nav id="buttons"></nav>
+<input type="search" placeholder="搜索用例或业务预期" aria-label="搜索用例或业务预期" id="query">
+<p id="matches" role="status"></p><div id="cases"></div></section>
+<section><h2>02　调用影响回放</h2><p id="summary"></p>
+<p>固定 Argus v0.56.0 的四个公开文件，在函数定义处模拟添加一行，核对可达调用方。此组参与了线程分派和模块别名修正，属于回归检查。多条路径共用相同代码，不能视作独立试验。</p>
+<div id="probes"></div></section>
+<section><h2>03　复现与复核</h2><p>从仓库根目录安装后端依赖，运行以下命令。结果、样本和评分口径都可独立下载。</p>
+<pre>python -m pip install -r backend/requirements.txt
+python benchmarks/run.py --check</pre>
+<a href="https://github.com/HarleenDance/argus-ai/tree/v0.58.0/benchmarks">数据集与复现脚本 ↗</a></section>
+</main>
+<script>
+const data=/*DATA*/null;
+const $=id=>document.getElementById(id);
+function el(parent,tag,text,cls){const node=document.createElement(tag);parent.append(node);node.textContent=text;if(cls)node.className=cls;return node}
+const r=data.report.review, a=data.report.impact, prev=data.before;
+const pct=x=>x===null?'—':(x*100).toFixed(1)+'%';
+for(const [k,v,help] of [['静态审查',r.total+' 条','正例与对照各半'],['精确率',pct(r.precision),r.tp+' / '+(r.tp+r.fp)+' 条告警样本'],['召回率',pct(r.recall),r.tp+' / '+(r.tp+r.fn)+' 条风险样本'],['误报率',pct(r.false_positive_rate),r.fp+' / '+(r.fp+r.tn)+' 条对照样本']]){
+ const card=el($('cards'),'article',k);el(card,'strong',v);el(card,'em',help)
+}
+const labels={TP:'正确报出',FP:'误报',FN:'漏报',TN:'正确静默'};
+let current='';
+for(const k of ['',...Object.keys(labels)]){
+ const n=k?r[k.toLowerCase()]:r.total;
+ if(k) el($('bar'),'div','',k).style.width=n/r.total*100+'%';
+ const btn=el($('buttons'),'button',(labels[k]||'全部')+' '+n);
+ btn.onclick=()=>{current=k;render()};btn.dataset.key=k;
+}
+function render(){
+ for(const b of $('buttons').children)b.setAttribute('aria-pressed',String(current===b.dataset.key));
+ $('cases').replaceChildren();
+ for(const item of r.rows){
+  const sample=data.samples.find(s=>s.id===item.id);
+  if((current&&current!==item.outcome)||!(sample.id+sample.contract).toLowerCase().includes($('query').value.trim().toLowerCase()))continue;
+  const d=el($('cases'),'details',''),s=el(d,'summary','');
+  el(s,'b',labels[item.outcome],item.outcome);s.append(item.id+'　'+sample.contract);
+  el(d,'p','预期类别　'+(sample.expected||'无问题'));el(d,'pre',sample.diff);
+  if(!item.evidence.length)el(d,'p','静态规则没有告警。');
+  for(const e of item.evidence)el(d,'p','L'+e.line+' · '+e.category+' · '+e.title);
+ }
+ $('matches').textContent='显示 '+$('cases').children.length+' 条，展开查看原始补丁和规则输出。'
+}
+$('query').oninput=render;render();
+$('summary').textContent='命中 '+prev.matched+' → '+a.matched+' / '+a.expected+' 条预期关系，额外连边 '+(prev.proposed-prev.matched)+' → '+(a.proposed-a.matched)+' 条。';
+for(const item of a.rows){
+ const p=data.probes.find(x=>x.seed===item.seed),before=prev.rows.find(x=>x.seed===p.seed),d=el($('probes'),'details','');
+ el(d,'summary',p.seed+'　·　'+p.path+' #'+p.line);
+ el(d,'p','人工预期　'+p.expected.join(', '));el(d,'p','修正前　'+(before.detected.join(', ')||'无'));
+ el(d,'p','本次检出　'+(item.detected.join(', ')||'无'));
+ el(d,'p','漏报　'+(item.missing.join(', ')||'无')+'　　额外连边　'+(item.extra.join(', ')||'无'));
+ el(d,'a','查看固定版本源码 ↗').href='https://github.com/HarleenDance/argus-ai/blob/'+data.revision+'/backend/'+p.path+'#L'+p.line;
+}
+</script></html>

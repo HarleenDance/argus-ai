@@ -53,12 +53,23 @@ def node(path, name, line, end, language, text):
 def python_nodes(path, source):
     tree = ast.parse(source)
     lines = source.splitlines()
-    aliases = {}
-    for entry in tree.body:
-        if isinstance(entry, ast.ImportFrom) and entry.module:
-            for imp in entry.names:
+    def imports(body, inherited):
+        symbols, modules = (dict(d) for d in inherited)
+        for entry in body:
+            if isinstance(entry, ast.Import):
+                for imp in entry.names:
+                    key = imp.asname or imp.name.split(".")[0]
+                    modules[key] = imp.name.replace(".", "/") if imp.asname else key
+            if isinstance(entry, ast.ImportFrom):
                 base = path.split("/")[: -entry.level] if entry.level else []
-                aliases[imp.asname or imp.name] = ("/".join(base + entry.module.split(".")) + ".py", imp.name)
+                package = "/".join(base + (entry.module or "").split(".")).rstrip("/")
+                for imp in entry.names:
+                    key = imp.asname or imp.name
+                    symbols[key] = (package + ".py", imp.name)
+                    modules[key] = "/".join(filter(None, (package, imp.name)))
+        return symbols, modules
+
+    global_imports = imports(tree.body, ({}, {}))
     for fn in ast.walk(tree):
         if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
@@ -70,16 +81,33 @@ def python_nodes(path, source):
             if isinstance(d, ast.Call)
             and getattr(d.func, "attr", "") in {"get", "post", "put", "delete", "patch", "route"}
         ]
+        aliases, modules = imports(fn.body, global_imports)
+        for arg in [*fn.args.posonlyargs, *fn.args.args, *fn.args.kwonlyargs]:
+            aliases.pop(arg.arg, None)
+            modules.pop(arg.arg, None)
+
+        def target(expr):
+            if isinstance(expr, ast.Name):
+                return expr.id, aliases.get(expr.id)
+            if isinstance(expr, ast.Attribute):
+                if isinstance(expr.value, ast.Name) and expr.value.id in modules:
+                    return expr.attr, (modules[expr.value.id] + ".py", expr.attr)
+                return expr.attr, None
+            return "", None
+
         stack = list(fn.body)
         while stack:
             cur = stack.pop()
             if isinstance(cur, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 continue
             if isinstance(cur, ast.Call):
-                name = getattr(cur.func, "id", getattr(cur.func, "attr", ""))
+                name, binding = target(cur.func)
                 if name:
-                    binding = aliases.get(name) if isinstance(cur.func, ast.Name) else None
                     item["calls"].append((name, cur.lineno, binding))
+                if binding == ("asyncio.py", "to_thread") and cur.args:
+                    callback, source = target(cur.args[0])
+                    if callback:
+                        item["calls"].append((callback, cur.args[0].lineno, source))
             if isinstance(cur, ast.Constant) and isinstance(cur.value, str):
                 item["tables"].extend(TABLE.findall(cur.value)[:10])
             stack.extend(ast.iter_child_nodes(cur))

@@ -45,3 +45,22 @@ def test_cyclic_inferred():
     diff = "--- a/x.py\n+++ b/x.py\n@@ -0,0 +1 @@\n+def x(): y()"
     result = impact({"x.py": "def x(): y()", "y.py": "def y(): x()"}, diff)
     assert len(result["rows"]) == 2 and result["rows"][1]["inferred"]
+
+def test_thread_dispatch_uses_imports_without_inventing_unrelated_name_matches():
+    files = {
+        "api.py": (
+            "from asyncio import to_thread as start\n"
+            "import asyncio as tasks\n"
+            "from pkg import billing as b\n"
+            "async def checkout(): return await tasks.to_thread(b.total)\n"
+            "async def refund():\n    from pkg.billing import total as price\n    return await start(price)\n"
+            "def stats():\n    from unavailable import stats as other\n    return other.total()\n"
+            "def fake(pool): return pool.to_thread(b.total)\n"
+        ),
+        "pkg/billing.py": "def total(): return 10",
+    }
+    edges = graph(files)["edges"]
+    assert {(e["from"].split(":")[-1], e["to"]) for e in edges} == {
+        ("checkout", "pkg/billing.py:1:total"),
+        ("refund", "pkg/billing.py:1:total"),
+    }

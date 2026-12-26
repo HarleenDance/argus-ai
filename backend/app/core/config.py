@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     )
 
     APP_NAME: str = "Argus AI"
-    APP_VERSION: str = "0.57.0"
+    APP_VERSION: str = "0.58.0"
     ENVIRONMENT: str = "development"
 
     DATABASE_URL: str = "postgresql+asyncpg://argus:argus_dev_password@postgres:5432/argus"

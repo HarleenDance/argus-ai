@@ -1,0 +1,194 @@
+[
+  {
+    "id": "average-risk",
+    "contract": "空订单返回 0，否则返回均值",
+    "expected": "bug",
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,2 @@\n+def avg(xs):\n+    return sum(xs) / len(xs)\n"
+  },
+  {
+    "id": "average-control",
+    "contract": "空订单返回 0，否则返回均值",
+    "expected": null,
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,4 @@\n+def avg(xs):\n+    if not xs:\n+        return 0\n+    return sum(xs) / len(xs)\n"
+  },
+  {
+    "id": "ratio-risk",
+    "contract": "整数 count 可为 0，此时返回 0",
+    "expected": "bug",
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,2 @@\n+def ratio(total, count):\n+    return total / count\n"
+  },
+  {
+    "id": "ratio-control",
+    "contract": "整数 count 可为 0，此时返回 0",
+    "expected": null,
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,4 @@\n+def ratio(total, count):\n+    if count == 0:\n+        return 0\n+    return total / count\n"
+  },
+  {
+    "id": "literal-risk",
+    "contract": "按每小时 60 分钟换算",
+    "expected": "bug",
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,2 @@\n+def hours(minutes):\n+    return minutes / 0\n"
+  },
+  {
+    "id": "literal-control",
+    "contract": "按每小时 60 分钟换算",
+    "expected": null,
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,2 @@\n+def hours(minutes):\n+    return minutes / 60\n"
+  },
+  {
+    "id": "bucket-risk",
+    "contract": "n 为非负整数，0 时按 1 个分桶",
+    "expected": "bug",
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,2 @@\n+def bucket(key, n):\n+    return key % n\n"
+  },
+  {
+    "id": "bucket-control",
+    "contract": "n 为非负整数，0 时按 1 个分桶",
+    "expected": null,
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,2 @@\n+def bucket(key, n):\n+    return key % max(n, 1)\n"
+  },
+  {
+    "id": "pages-risk",
+    "contract": "size 是正整数，向上取整分页数",
+    "expected": "bug",
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,2 @@\n+def pages(count, size):\n+    return count // size\n"
+  },
+  {
+    "id": "pages-control",
+    "contract": "size 是正整数，向上取整分页数",
+    "expected": null,
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,2 @@\n+def pages(count, size):\n+    return (count + size - 1) // size\n"
+  },
+  {
+    "id": "age-risk",
+    "contract": "满 18 岁即可注册",
+    "expected": "bug",
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,2 @@\n+def allowed(age):\n+    return age > 18\n"
+  },
+  {
+    "id": "age-control",
+    "contract": "满 18 岁即可注册",
+    "expected": null,
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,2 @@\n+def allowed(age):\n+    return age >= 18\n"
+  },
+  {
+    "id": "head-risk",
+    "contract": "空列表返回 None，其他返回首项",
+    "expected": "bug",
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,2 @@\n+def head(xs):\n+    return xs[0]\n"
+  },
+  {
+    "id": "head-control",
+    "contract": "空列表返回 None，其他返回首项",
+    "expected": null,
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,2 @@\n+def head(xs):\n+    return xs[0] if xs else None\n"
+  },
+  {
+    "id": "sum-risk",
+    "contract": "空列表的总和为 0",
+    "expected": "bug",
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,2 @@\n+def total(xs):\n+    return sum(xs) or None\n"
+  },
+  {
+    "id": "sum-control",
+    "contract": "空列表的总和为 0",
+    "expected": null,
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,2 @@\n+def total(xs):\n+    return sum(xs)\n"
+  },
+  {
+    "id": "unit-risk",
+    "contract": "传入任意整数 n，为 0 时返回 None，否则返回倒数",
+    "expected": "bug",
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,3 @@\n+def unit(n):\n+    # denominator may be zero\n+    return 1 / n\n"
+  },
+  {
+    "id": "unit-control",
+    "contract": "传入任意整数 n，为 0 时返回 None，否则返回倒数",
+    "expected": null,
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,3 @@\n+def unit(n):\n+    # previous formula: 1 / 0\n+    return 1 / n if n else None\n"
+  },
+  {
+    "id": "batch-risk",
+    "contract": "db 每次调用单独往返，任意数量 ID 最多查询一次",
+    "expected": "performance",
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,5 @@\n+def rows(db, ids):\n+    result = []\n+    for key in ids:\n+        result.append(db.fetch_one(key))\n+    return result\n"
+  },
+  {
+    "id": "batch-control",
+    "contract": "db 每次调用单独往返，任意数量 ID 最多查询一次",
+    "expected": null,
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,2 @@\n+def rows(db, ids):\n+    return db.fetch_all(ids)\n"
+  },
+  {
+    "id": "lookup-risk",
+    "contract": "db.query 发起远程请求，index.query 只查本地缓存。循环禁止远程请求",
+    "expected": "performance",
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,3 @@\n+def read(db, index, ids):\n+    for key in ids:\n+        yield db.query(key)\n"
+  },
+  {
+    "id": "lookup-control",
+    "contract": "db.query 发起远程请求，index.query 只查本地缓存。循环禁止远程请求",
+    "expected": null,
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,3 @@\n+def read(db, index, ids):\n+    for key in ids:\n+        yield index.query(key)\n"
+  },
+  {
+    "id": "cached-risk",
+    "contract": "store 是远程数据源，遍历 ID 时禁止逐个请求",
+    "expected": "performance",
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,2 @@\n+def names(store, ids):\n+    return [store.load(key) for key in ids]\n"
+  },
+  {
+    "id": "cached-control",
+    "contract": "store 是远程数据源，遍历 ID 时禁止逐个请求",
+    "expected": null,
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,2 @@\n+def names(store, ids):\n+    return store.load_many(ids)\n"
+  },
+  {
+    "id": "default-risk",
+    "contract": "折扣为 None 时按 1，传入 0 时免单",
+    "expected": "bug",
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,2 @@\n+def pay(cost, discount):\n+    return cost * (discount or 1)\n"
+  },
+  {
+    "id": "default-control",
+    "contract": "折扣为 None 时按 1，传入 0 时免单",
+    "expected": null,
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,2 @@\n+def pay(cost, discount):\n+    return cost * (1 if discount is None else discount)\n"
+  },
+  {
+    "id": "weight-risk",
+    "contract": "整数 n 的权重为 1 除以 n 的平方加一",
+    "expected": "bug",
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,3 @@\n+def weight(n):\n+    divisor = n * n\n+    return 1 / divisor\n"
+  },
+  {
+    "id": "weight-control",
+    "contract": "整数 n 的权重为 1 除以 n 的平方加一",
+    "expected": null,
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,3 @@\n+def weight(n):\n+    divisor = n * n + 1\n+    return 1 / divisor\n"
+  },
+  {
+    "id": "delay-risk",
+    "contract": "分母为 0 时捕获异常并返回 0",
+    "expected": "bug",
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,5 @@\n+def delay(t, n):\n+    try:\n+        return t / n\n+    except ValueError:\n+        return 0\n"
+  },
+  {
+    "id": "delay-control",
+    "contract": "分母为 0 时捕获异常并返回 0",
+    "expected": null,
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,5 @@\n+def delay(t, n):\n+    try:\n+        return t / n\n+    except ZeroDivisionError:\n+        return 0\n"
+  },
+  {
+    "id": "window-risk",
+    "contract": "n 为非负整数，0 时返回空列表，否则取最后 n 项",
+    "expected": "bug",
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,2 @@\n+def tail(xs, n):\n+    return xs[-n:]\n"
+  },
+  {
+    "id": "window-control",
+    "contract": "n 为非负整数，0 时返回空列表，否则取最后 n 项",
+    "expected": null,
+    "diff": "--- /dev/null\n+++ b/change.py\n@@ -0,0 +1,2 @@\n+def tail(xs, n):\n+    return xs[-n:] if n else []\n"
+  }
+]
