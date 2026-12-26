@@ -137,3 +137,19 @@ async def test_resume_each_side_once_and_detect_drift(client,db_session,monkeypa
     case.confirmed=False
     await db_session.commit()
     with pytest.raises(HTTPException):await advance(stale)
+
+@pytest.mark.asyncio
+async def test_metrics_window_scope_and_unknown(client,db_session):
+    import uuid
+    from app.services.health_trends import metrics
+    from app.db.base import utcnow
+    from app.models.review import Review
+    from .conftest import register_user
+    reg=await register_user(client,"healthdemo","metrics@example.com","Password123!")
+    owner=uuid.UUID(reg.json()["user"]["id"])
+    db_session.add(Review(owner_id=owner,title="Example",repo_name="demo",raw_diff="x",status="completed",
+        completed_at=utcnow(),total_tokens=8))
+    await db_session.commit()
+    data=await metrics(db_session,owner,"demo",7)
+    assert data["totals"]["tokens"]==8 and data["miss_rate"] is None and data["fix_rate"] is None
+    assert not (await metrics(db_session,uuid.uuid4(),"demo",7))["series"]

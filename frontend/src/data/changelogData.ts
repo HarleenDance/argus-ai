@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.52.0';
+export const CURRENT_VERSION = 'v0.53.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.53.0',
+    title: '仓库健康趋势和研发效能看板',
+    date: '2026-12-26',
+    isMajor: false,
+    isLive: true,
+    summary: '查看近 7、30、90 天审查、重复问题、验证修复、Token 用量和估算费用。',
+    items: [{ type: 'feat', text: '用配对样本计算误报与漏报，区分用户反馈、已应用补丁和经测试验证的修复。', pr: 'review' }],
+  },
   {
     version: 'v0.52.0',
     title: '模型评测任务可暂停、单步与断点续跑',

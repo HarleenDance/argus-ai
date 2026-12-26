@@ -124,3 +124,9 @@ async def failing(key:UUID,db:DB,scope:User):
         LabRecord.review_id==key,LabRecord.kind=="probe").order_by(LabRecord.created.desc()).limit(100))
     return [dict(id=r.id,path=r.data["path"],tests=r.data["tests"],function=r.data["function"])
         for r in rows if r.data["status"]=="failed" and r.data.get("path") and not r.data.get("incident")]
+
+@router.get("/health")
+async def health(repo:str,db:DB,scope:User,days:int=30):
+    from app.services.health_trends import metrics
+    if days not in (7,30,90):raise HTTPException(422,"请选择 7、30 或 90 天")
+    return await metrics(db,scope.user.id,repo,days)
