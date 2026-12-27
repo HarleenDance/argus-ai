@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { HardDrive, Loader2, RefreshCw, TerminalSquare } from 'lucide-react';
+import { FolderOpen, HardDrive, Loader2, RefreshCw, TerminalSquare } from 'lucide-react';
 import { AGENT_START_COMMAND, pingAgent, type AgentInfo } from '../../lib/localAgent';
+import { getDesktopBridge } from '../../lib/desktopBridge';
 
 /**
  * Shared gate for embedded terminal / Git panels:
@@ -53,6 +54,34 @@ export default function AgentGate({ projectName, onReady, title }: AgentGateProp
   useEffect(() => {
     void recheck();
   }, [recheck]);
+
+  useEffect(() => {
+    if (checking || !agent) return;
+    if (projectPath) {
+      onReady(projectPath);
+      return;
+    }
+    const desktop = getDesktopBridge();
+    if (!desktop) return;
+    void desktop.fs.getLastWorkspace().then((saved) => {
+      if (saved?.rootPath && saved.name === projectName) {
+        setProjectPath(saved.rootPath);
+        saveProjectPath(projectName, saved.rootPath);
+        onReady(saved.rootPath);
+      }
+    });
+  }, [checking, agent, projectPath, projectName, onReady]);
+
+  const pickNativePath = useCallback(async () => {
+    const desktop = getDesktopBridge();
+    if (!desktop) return;
+    const picked = await desktop.fs.pickDirectory();
+    if (!picked.canceled && picked.rootPath) {
+      setProjectPath(picked.rootPath);
+      saveProjectPath(projectName, picked.rootPath);
+      onReady(picked.rootPath);
+    }
+  }, [projectName, onReady]);
 
   if (checking) {
     return (
@@ -126,6 +155,16 @@ export default function AgentGate({ projectName, onReady, title }: AgentGateProp
           >
             确认
           </button>
+          {getDesktopBridge() && (
+            <button
+              type="button"
+              onClick={() => void pickNativePath()}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 font-medium text-slate-700 hover:bg-slate-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              <FolderOpen className="h-3.5 w-3.5" />
+              浏览
+            </button>
+          )}
         </div>
         <p className="text-[10px] text-emerald-600 dark:text-emerald-400">
           Agent 已连接（v{agent.version}，Python {agent.python ?? '?'}）

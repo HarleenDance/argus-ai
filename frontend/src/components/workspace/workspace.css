@@ -1,0 +1,43 @@
+.argus-ide { container: workspace / inline-size; }
+.ide-titlebar { flex-wrap: wrap; min-height: 40px; padding-block: 5px; }
+.ide-titlebar > div { flex-wrap: wrap; max-width: 100%; }
+.ide-titlebar button { white-space: nowrap; flex-shrink: 0; }
+.ide-titlebar [data-testid="workspace-restore-local-btn"] { max-width: 190px; overflow: hidden; }
+.ide-editor { container: editor / inline-size; }
+.ide-editor-actions { max-width: 100%; min-width: 0; }
+.ide-editor-actions button { white-space: nowrap; }
+.ide-status { white-space: nowrap; overflow: auto hidden; gap: 12px; scrollbar-width: thin; }
+.ide-status > div { flex-shrink: 0; }
+.ide-status button { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.ide-shade { position: absolute; inset: 0; z-index: 20; background: #0f172a40; }
+.ide-drawer { position: absolute; top: 0; bottom: 0; z-index: 21; box-shadow: 0 8px 24px #0f172a28; }
+.ide-drawer [data-testid="ai-chat-panel"] { min-height: 0; overflow: auto; }
+@container workspace (max-width: 1179px) {
+  .ide-titlebar kbd, .ide-brand { display: none; }
+  .ide-titlebar > div { gap: 5px; }
+  .ide-titlebar [data-testid="workspace-cmd-palette-btn"] { display: inline-flex; }
+  .ide-titlebar .ide-name { max-width: 118px; }
+}
+@container workspace (max-width: 930px) {
+  .ide-titlebar { padding-inline: 8px; gap: 5px; }
+  .ide-titlebar .ide-secondary, .ide-titlebar [data-testid="workspace-outline-btn"] { display: none; }
+  .ide-titlebar [data-testid="workspace-checkpoint-btn"] > span { display:none; }
+  .ide-titlebar button { padding-inline: 6px; }
+  .ide-titlebar .ide-name { max-width: 88px; }
+}
+@container workspace (max-width: 765px) {
+  .ide-titlebar { justify-content: flex-start; }
+  .ide-titlebar .ide-caption, .ide-titlebar [data-testid="workspace-ide-focus-btn"] span { display: none; }
+  .ide-titlebar .ide-name { max-width: 74px; }
+  .ide-status > div { gap: 8px; }
+}
+@container workspace (max-width: 575px) {
+  .ide-titlebar [data-testid="workspace-checkpoint-btn"] { display: none; }
+  .ide-titlebar .ide-name { max-width: 56px; }
+}
+@container editor (max-width: 665px) {
+  .ide-editor-actions button { padding-inline: 6px; }
+  .ide-editor-actions [data-testid="workspace-save-btn"],
+  .ide-editor-actions [data-testid="workspace-review-btn"],
+  .ide-editor-actions [data-testid="workspace-cmdk-btn"] { order: -1; }
+}

@@ -37,7 +37,8 @@ function external(url) {
 async function start() {
   status('starting');
   const ses = session.defaultSession;
-  ses.setPermissionRequestHandler((_w, _p, cb) => cb(false));
+  const { workspaceAccess } = require('./file-access.cjs');
+  ses.setPermissionRequestHandler(workspaceAccess(() => win, () => origin, dialog));
   ses.setPermissionCheckHandler(() => false);
   ses.webRequest.onBeforeRequest((details, cb) => {
     const url = new URL(details.url);

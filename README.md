@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HarleenDance/argus-ai/releases/download/v0.59.0/Argus-AI-Setup-0.59.0-x64.exe"><strong>Windows 安装包</strong></a> ·
+  <a href="https://github.com/HarleenDance/argus-ai/releases/download/v0.59.2/Argus-AI-Setup-0.59.2-x64.exe"><strong>Windows 安装包</strong></a> ·
   <a href="benchmarks/README.md">公开评测</a> ·
   <a href="#快速启动"><strong>快速启动</strong></a> ·
   <a href="#试一次代码审查">示例审查</a> ·
@@ -91,9 +91,9 @@
 
 ## 用自己的仓库试一次
 
-**[Windows x64 安装包](https://github.com/HarleenDance/argus-ai/releases/download/v0.59.0/Argus-AI-Setup-0.59.0-x64.exe)**　·　[安装、校验与卸载](docs/windows-install.md)　·　[配套示例](examples/verification)
+**[Windows x64 安装包](https://github.com/HarleenDance/argus-ai/releases/download/v0.59.2/Argus-AI-Setup-0.59.2-x64.exe)**　·　[安装、校验与卸载](docs/windows-install.md)　·　[配套示例](examples/verification)
 
-当前 Windows 安装版为 **v0.59.0**。服务端 **v0.59.1** 单独修复 Docker 测试结果偶发显示为未知的问题，桌面用户无需升级。
+**v0.59.2** 修复项目导入后 AI 工作区报错或显示 0 个文件的问题。升级后登录原账号即可打开已导入的项目。窄窗口下点击文件夹或 AI 助手按钮展开侧栏，按 Esc 回到编辑器。
 
 安装版自带 Python 和 SQLite，无需 Docker。安装包尚未签名，请核对发布来源和 SHA-256。首次注册后进入 **质量工作台 → 代码图谱**。
 

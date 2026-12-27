@@ -1,6 +1,6 @@
 # Windows 安装与项目导入
 
-[下载 Windows x64 安装包](https://github.com/HarleenDance/argus-ai/releases/download/v0.59.0/Argus-AI-Setup-0.59.0-x64.exe) · [校验文件](https://github.com/HarleenDance/argus-ai/releases/download/v0.59.0/SHA256SUMS.txt) · [评测数据](https://github.com/HarleenDance/argus-ai/tree/v0.58.0/benchmarks)
+[下载 Windows x64 安装包](https://github.com/HarleenDance/argus-ai/releases/download/v0.59.2/Argus-AI-Setup-0.59.2-x64.exe) · [校验文件](https://github.com/HarleenDance/argus-ai/releases/download/v0.59.2/SHA256SUMS.txt) · [评测数据](https://github.com/HarleenDance/argus-ai/tree/v0.58.0/benchmarks)
 
 ## 第一次打开
 
@@ -10,9 +10,17 @@
 4. 进入「质量工作台 → 代码图谱」。随交接包提供的示例可直接选择「示例/orders」目录，勾选 4 个文件，确认导入。再读取「示例/changes.diff」，点击「分析影响」，查看上下游和建议复跑的测试。
 
 ~~~powershell
-Get-FileHash -Algorithm SHA256 .\Argus-AI-Setup-0.59.0-x64.exe
+Get-FileHash -Algorithm SHA256 .\Argus-AI-Setup-0.59.2-x64.exe
 Select-String -Path .\SHA256SUMS.txt -Pattern 'Argus-AI-Setup'
 ~~~
+
+## 在 AI 工作区编辑项目
+
+如果导入后出现 Internal Server Error 或文件数变成 0，请先保存手头的修改，退出旧版，安装 v0.59.2 后登录原账号。工作区现在能读取本地项目快照与 GitHub 导入文件。无需清空数据库或再次导入。
+
+- 在工作区的文件树里打开已导入的项目，保存会更新工作区副本。GitHub 上的仓库不会跟着改动。
+- 选择「打开本地文件夹」并授权后，保存会直接修改所选目录里的原文件。请先确认目录与待发送给模型的内容。建议先用版本控制备份，退出前保存所有需要保留的修改。桌面版每次启动的端口可能变化，草稿无法保证跨重启恢复。
+- 窄窗口下从左侧文件夹图标或顶部 AI 助手按钮展开面板，按 Esc 收起。保存请求尚未完成时可以继续编辑，新输入的内容需要再次保存。
 
 ## 在自己的仓库里使用
 
@@ -50,3 +58,12 @@ python desktop/standalone/verify.py
 ~~~
 
 安装包位于 desktop/dist/installed。验证脚本使用独立临时目录，测试访问限制、数据库、首次注册、源码导入、图谱以及重启后的账号和项目。脚本不会使用日常工作区数据。
+
+可选的界面回归测试需安装 Playwright 和 Chromium，也可通过 CHROME_PATH 指定本机 Chrome。运行以下命令可检查三个窗口尺寸、面板、导入项目、保存期间输入及刷新后的文件内容。测试使用临时账号，禁用页面外部网络请求。
+
+~~~powershell
+python -m pip install playwright
+python -m playwright install chromium
+python desktop/standalone/verify.py --ui
+node --test desktop/standalone/file-access.test.cjs
+~~~

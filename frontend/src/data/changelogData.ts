@@ -17,9 +17,18 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.59.1';
+export const CURRENT_VERSION = 'v0.59.2';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.59.2',
+    title: '修复项目导入后 AI 工作区加载失败、布局与保存覆盖',
+    date: '2026-12-27',
+    isMajor: false,
+    isLive: true,
+    summary: '修复本地快照与 GitHub 导入后工作区返回 500 的问题，已有项目无需重新导入。窄窗口能展开文件树与 AI 助手，保存和审查按钮不再被侧栏盖住。',
+    items: [{ type: 'fix', text: '保留保存期间继续输入的文字。项目草稿按账号和目录分开，桌面文件夹访问由用户确认。', pr: 'review' }],
+  },
   {
     version: 'v0.59.1',
     title: '稳定 Docker 多文件修复验证',

@@ -67,6 +67,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onOpenChan
   // Global Ctrl+K / Cmd+K shortcut & Escape when open
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Monaco binds Ctrl+K to inline editing. Avoid opening a second dialog over it.
+      if (e.defaultPrevented || (e.target instanceof Element && e.target.closest('.monaco-editor'))) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         onOpenChange(!open);

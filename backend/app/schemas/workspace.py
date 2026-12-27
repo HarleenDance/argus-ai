@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.validators import reject_null_bytes
 
-WorkspaceSourceType = Literal["general", "tdd_impl", "tdd_test", "autofix"]
+WorkspaceSourceType = Literal["general", "tdd_impl", "tdd_test", "autofix", "snapshot", "github"]
 WorkspaceActionType = Literal["explain", "optimize", "fix", "comment", "custom"]
 ImportSlotType = Literal["implementation", "test", "both"]
 

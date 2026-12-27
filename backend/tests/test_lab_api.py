@@ -138,6 +138,23 @@ async def test_github_snapshot_filters_secrets_without_partial_import(client, db
     assert await db_session.scalar(select(WorkspaceFile)) is None
     assert (await request(sha=preview["sha"], paths=["a.py"])).status_code == 200
     assert (await db_session.scalar(select(WorkspaceFile))).owner_id == owner
+    await check_imported_workspace(client, headers, "github", 1)
+
+
+async def check_imported_workspace(client, headers, kind, count):
+    listing = await client.get("/api/workspace/files", headers=headers)
+    assert listing.status_code == 200
+    items = listing.json()["items"]
+    assert len(items) == count and {item["source_type"] for item in items} == {kind}
+    file = items[0]
+    url = "/api/workspace/files/" + file["id"]
+    original = await client.get(url, headers=headers)
+    assert original.status_code == 200 and original.json() == file
+    changed = file["content"] + "\n# edited"
+    saved = await client.put(url, headers=headers, json={"content": changed})
+    assert saved.status_code == 200 and saved.json()["source_type"] == kind
+    assert (await client.get(url, headers=headers)).json()["content"] == changed
+
 
 @pytest.mark.asyncio
 async def test_local_import_is_atomic_private_and_ready_for_graph(client, db_session):
@@ -162,7 +179,9 @@ async def test_local_import_is_atomic_private_and_ready_for_graph(client, db_ses
     assert {r["folder"]: r["count"] for r in items} == {a["folder"]: 2, b["folder"]: 1}
     graph = await client.post("/api/studio/graph", headers=headers, json={"folder": a["folder"]})
     assert graph.json()["nodes"][0]["name"] == "add"
+    await check_imported_workspace(client, headers, "snapshot", 3)
     reg = await register_user(client, "otheruser", "other@example.org", "Password123!")
     other = auth_headers(reg.json()["access_token"])
     assert (await client.get(endpoint, headers=other)).json() == []
+    assert (await client.get("/api/workspace/files", headers=other)).json()["items"] == []
     assert (await client.post("/api/studio/graph", headers=other, json={"folder": a["folder"]})).status_code == 422

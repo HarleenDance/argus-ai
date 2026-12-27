@@ -1157,7 +1157,7 @@ export interface OpsInsightResponse {
 // AI workspace (Monaco IDE + inline assist)
 // ---------------------------------------------------------------------------
 
-export type WorkspaceSourceType = 'general' | 'tdd_impl' | 'tdd_test';
+export type WorkspaceSourceType = 'general' | 'tdd_impl' | 'tdd_test' | 'autofix' | 'snapshot' | 'github';
 export type WorkspaceActionType = 'explain' | 'optimize' | 'fix' | 'comment' | 'custom';
 export type WorkspaceImportSlot = 'implementation' | 'test' | 'both';
 

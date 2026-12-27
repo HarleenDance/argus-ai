@@ -15,7 +15,9 @@ from urllib.request import Request, ProxyHandler, build_opener
 here = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("resources", nargs="?", type=Path, default=here.parent / "dist/installed/win-unpacked/resources")
-res = parser.parse_args().resources.resolve()
+parser.add_argument("--ui", action="store_true", help="Run the Chromium workspace regression tests")
+args = parser.parse_args()
+res = args.resources.resolve()
 version = json.loads((here.parent / "package.json").read_text(encoding="utf8"))["version"]
 client = build_opener(ProxyHandler({}))
 account = dict(username="smoke_test", password="Aa1!" + secrets.token_hex(16))
@@ -59,6 +61,12 @@ def boot(work, first):
             api("lab/snapshots", dict(project="demo", files=[dict(path="a.py", content="def check(): return 1")]))
         project, = api("lab/snapshots")
         assert api("studio/graph", dict(folder=project["folder"]))["nodes"][0]["name"] == "check"
+        item, = api("workspace/files")["items"]
+        assert item["source_type"] == "snapshot" and item["filename"] == "a.py"
+        if args.ui and not first:
+            from verify_ui import verify_workspace
+
+            verify_workspace(base, access, user["access_token"])
     finally:
         proc.stdin.close()
         try:
