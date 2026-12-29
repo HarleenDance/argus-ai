@@ -6,6 +6,7 @@ import { useStatus } from '../../contexts/StatusContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useView } from '../../contexts/ViewContext';
 import { NotificationBell } from './NotificationBell';
+import { DesktopStatusMenu } from './DesktopStatusMenu';
 
 interface TopBarProps {
   onOpenMobileSidebar: () => void;
@@ -25,12 +26,27 @@ function getBreadcrumbs(pathname: string): string[] {
   if (pathname.startsWith('/my-tasks')) return ['Argus', '我的待办'];
   if (pathname.startsWith('/handoffs')) return ['Argus', '交付验收'];
   if (pathname.startsWith('/projects')) return ['Argus', '项目空间'];
+  if (pathname.startsWith('/sdd')) return ['Argus', '研发流程', 'SDD 文档工厂'];
+  if (pathname.startsWith('/requirements')) return ['Argus', '研发流程', '需求工厂'];
+  if (pathname.startsWith('/workspace')) return ['Argus', '研发流程', 'AI 工作区'];
   if (pathname.startsWith('/issues')) return ['Argus', '问题中心'];
+  if (pathname.startsWith('/deployments')) return ['Argus', '研发流程', '部署管道'];
+  if (pathname.startsWith('/ops')) return ['Argus', '研发流程', '运维洞察'];
+  if (pathname.startsWith('/terminal')) return ['Argus', '研发流程', '智能终端'];
+  if (pathname.startsWith('/chat')) return ['Argus', '智能辅助', '智能对话'];
+  if (pathname.startsWith('/skills')) return ['Argus', '智能辅助', 'Skill 技能中心'];
+  if (pathname.startsWith('/knowledge')) return ['Argus', '智能辅助', '团队知识库'];
+  if (pathname.startsWith('/market')) return ['Argus', '智能辅助', '插件市场'];
+  if (pathname.startsWith('/models')) return ['Argus', '智能辅助', '模型配置 (BYOK)'];
+  if (pathname.startsWith('/studio')) return ['Argus', '智能辅助', '质量工作台'];
+  if (pathname.startsWith('/arena')) return ['Argus', '智能辅助', '模型竞技场'];
   if (pathname.startsWith('/stats')) return ['Argus', '数据统计'];
+  if (pathname.startsWith('/admin/users')) return ['Argus', '管理', '用户与安全'];
   if (pathname.startsWith('/help')) return ['Argus', '帮助与设置', '帮助中心'];
   if (pathname.startsWith('/guide')) return ['Argus', '帮助与设置', '使用指南'];
   if (pathname.startsWith('/changelog')) return ['Argus', '帮助与设置', '更新日志'];
   if (pathname.startsWith('/settings')) return ['Argus', '帮助与设置', '个人设置'];
+  if (pathname.startsWith('/desktop-plugins')) return ['Argus', '智能辅助', '桌面插件与环境'];
   return ['Argus'];
 }
 
@@ -198,6 +214,9 @@ export const TopBar: React.FC<TopBarProps> = ({
               <span>管理视角</span>
             </button>
           </div>
+
+          {/* Desktop Mode & Runtime Menu (Electron only) */}
+          <DesktopStatusMenu />
 
           {/* Theme Toggle */}
           <button

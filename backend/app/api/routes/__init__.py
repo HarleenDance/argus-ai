@@ -6,6 +6,7 @@ from fastapi import APIRouter
 
 from app.api.routes import (
     admin,
+    agent_traces,
     studio,
     lab,
     agents,
@@ -22,6 +23,7 @@ from app.api.routes import (
     issues,
     knowledge,
     llm_providers,
+    local_agent,
     market,
     notifications,
     projects,
@@ -58,7 +60,9 @@ api_router.include_router(workspace.router)
 api_router.include_router(terminals.router)
 api_router.include_router(skills.router)
 api_router.include_router(agents.router)
+api_router.include_router(agent_traces.router)
 api_router.include_router(llm_providers.router)
+api_router.include_router(local_agent.router)
 api_router.include_router(market.router)
 api_router.include_router(notifications.router)
 api_router.include_router(reports.router)

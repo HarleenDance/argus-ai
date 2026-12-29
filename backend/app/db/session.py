@@ -31,11 +31,16 @@ def build_engine(database_url: str, *, echo: bool = False) -> AsyncEngine:
             pool_pre_ping=True,
         )
 
+        is_memory_db = ":memory:" in database_url
+
         @event.listens_for(eng.sync_engine, "connect")
         def _set_sqlite_pragmas(dbapi_connection: Any, connection_record: Any) -> None:
             cursor = dbapi_connection.cursor()
             cursor.execute("PRAGMA foreign_keys=ON")
-            cursor.execute("PRAGMA busy_timeout=5000")
+            cursor.execute("PRAGMA busy_timeout=10000")
+            if not is_memory_db:
+                cursor.execute("PRAGMA journal_mode=WAL")
+                cursor.execute("PRAGMA synchronous=NORMAL")
             cursor.close()
 
         return eng
@@ -365,3 +370,41 @@ async def init_db(target_engine: AsyncEngine | None = None) -> None:
                 await asyncio.sleep(1.0)
     if last_error is not None:
         raise last_error
+
+
+async def seed_default_admin(session_factory: async_sessionmaker[AsyncSession] | None = None) -> bool:
+    """Seed default admin (admin / 123456) on fresh databases when users table is empty."""
+    if not settings.DEFAULT_ADMIN_ENABLED:
+        return False
+    username = (settings.DEFAULT_ADMIN_USERNAME or "").strip()
+    password = settings.DEFAULT_ADMIN_PASSWORD or ""
+    email = (settings.DEFAULT_ADMIN_EMAIL or "admin@argus.local").strip().lower()
+    if not username or not password:
+        return False
+
+    from sqlalchemy import func, select
+    from app.core.security import hash_password
+    from app.models.user import User
+
+    factory = session_factory or async_session_factory
+    async with factory() as session:
+        count = (await session.scalar(select(func.count(User.id)))) or 0
+        if count > 0:
+            return False
+        admin = User(
+            username=username,
+            email=email,
+            display_name="管理员",
+            password_hash=hash_password(password),
+            role="admin",
+            is_active=True,
+        )
+        session.add(admin)
+        try:
+            await session.commit()
+            logger.info("Seeded default admin user: %s", username)
+            return True
+        except Exception as exc:  # pragma: no cover - concurrent boot guard
+            await session.rollback()
+            logger.warning("Default admin seed skipped: %s", exc)
+            return False

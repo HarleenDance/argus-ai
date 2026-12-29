@@ -113,7 +113,7 @@ def test_t1_ui_01_register_login_and_shell_chrome(
 
     body_text = ui_session.page.locator("body").inner_text()
     assert "Argus" in body_text
-    assert "v0.23.0" in body_text
+    assert re.search(r"v\d+\.\d+\.\d+", body_text), "Expected semver badge in shell chrome"
     for nav_label in (
         "工作台",
         "需求工厂",
@@ -288,7 +288,7 @@ def test_t1_ui_06_issue_center_fix_prompt_drawer_and_zero_celebration(
         resolve_btn.first.click()
         page.wait_for_timeout(400)
 
-    page.get_by_text(re.compile(r"问题清零")).first.wait_for(state="visible", timeout=10_000)
+    page.locator('[data-testid="zero-issue-celebration"]').first.wait_for(state="visible", timeout=10_000)
     ui_session.capture("t1_ui_06_zero_celebration")
     ui_session.assert_no_errors()
 
@@ -434,7 +434,7 @@ def test_t4_scen_05_full_end_to_end_browser_journey(
             break
         resolve_btn.first.click()
         page.wait_for_timeout(400)
-    page.get_by_text(re.compile(r"问题清零")).first.wait_for(state="visible", timeout=10_000)
+    page.locator('[data-testid="zero-issue-celebration"]').first.wait_for(state="visible", timeout=10_000)
 
     # 6. Submissions, Dashboard & Stats
     page.goto(f"{ui_session.base_url}/submissions", wait_until="networkidle")

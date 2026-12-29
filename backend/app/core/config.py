@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     )
 
     APP_NAME: str = "Argus AI"
-    APP_VERSION: str = "0.59.2"
+    APP_VERSION: str = "0.60.0"
     ENVIRONMENT: str = "development"
 
     DATABASE_URL: str = "postgresql+asyncpg://argus:argus_dev_password@postgres:5432/argus"
@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 1440
     BCRYPT_ROUNDS: int = 12
+
+    # Default bootstrap admin account seeded on first boot when the users table is empty.
+    DEFAULT_ADMIN_ENABLED: bool = True
+    DEFAULT_ADMIN_USERNAME: str = "admin"
+    DEFAULT_ADMIN_EMAIL: str = "admin@argus.local"
+    DEFAULT_ADMIN_PASSWORD: str = "123456"
 
     MAX_DIFF_CHARS: int = 60000
     REVIEW_VERIFICATION_ENABLED: bool = True

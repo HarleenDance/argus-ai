@@ -5,10 +5,11 @@ from __future__ import annotations
 import logging
 import time
 from datetime import datetime, timezone
+from urllib.parse import urlparse
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -62,6 +63,61 @@ async def _deactivate_others(db: AsyncSession, owner_id: UUID, keep_id: UUID) ->
     for row in rows:
         if row.id != keep_id:
             row.is_active = False
+
+
+@router.get("/ollama/discover")
+async def discover_local_ollama(
+    base_url: str = Query(default="http://127.0.0.1:11434", max_length=255),
+    _scope: ViewScope = Depends(resolve_view_scope),
+) -> dict[str, object]:
+    """Auto-discover local Ollama models (loopback-only to prevent SSRF)."""
+    cleaned = base_url.strip().rstrip("/")
+    parsed = urlparse(cleaned)
+    if parsed.scheme not in ("http", "https") or parsed.hostname not in (
+        "127.0.0.1",
+        "localhost",
+        "::1",
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="仅允许探测本机 Ollama 地址（127.0.0.1 / localhost）",
+        )
+    tags_url = f"{cleaned}/api/tags"
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as client:
+            resp = await client.get(tags_url)
+            resp.raise_for_status()
+            payload = resp.json()
+    except Exception as exc:
+        return {
+            "reachable": False,
+            "base_url": cleaned,
+            "openai_base_url": f"{cleaned}/v1",
+            "models": [],
+            "detail": f"未检测到运行中的本地 Ollama（{exc}）",
+        }
+
+    models: list[dict[str, object]] = []
+    for item in payload.get("models") or []:
+        if not isinstance(item, dict) or not item.get("name"):
+            continue
+        size_bytes = int(item.get("size") or 0)
+        details = item.get("details") if isinstance(item.get("details"), dict) else {}
+        models.append(
+            {
+                "name": str(item["name"]),
+                "size_gb": round(size_bytes / (1024**3), 2) if size_bytes > 0 else 0.0,
+                "family": str(details.get("family") or ""),
+                "parameter_size": str(details.get("parameter_size") or ""),
+            }
+        )
+    return {
+        "reachable": True,
+        "base_url": cleaned,
+        "openai_base_url": f"{cleaned}/v1",
+        "models": models,
+        "detail": f"检测到 {len(models)} 个本地 Ollama 模型",
+    }
 
 
 @router.get("", response_model=LLMProviderListResponse)

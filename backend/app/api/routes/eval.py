@@ -215,7 +215,7 @@ async def export_finetune_dataset(
     """Download the golden set as an OpenAI fine-tuning JSONL dataset."""
     if pipeline is not None and pipeline not in EVAL_PIPELINES:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"pipeline must be one of {EVAL_PIPELINES}",
         )
     content, count = await eval_service.export_finetune_jsonl(

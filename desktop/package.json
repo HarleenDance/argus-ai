@@ -1,13 +1,22 @@
 {
   "name": "argus-ai-desktop",
-  "version": "0.59.2",
-  "description": "Argus AI 桌面启动器（Electron 壳：自动拉起 Docker 服务并加载平台）",
+  "version": "0.60.0",
+  "description": "Argus AI 稳定版桌面端（Electron + 本地 Python/SQLite 零 Docker Sidecar + 原生工作区/Git/流式终端）",
   "main": "electron/main.js",
+  "bin": {
+    "argus-desktop": "electron/cli.js"
+  },
   "private": true,
   "scripts": {
     "dist:windows": "python standalone/prepare.py && npm --prefix ../frontend run build && electron-builder --config standalone/builder.cjs --win nsis --publish never",
     "start": "electron .",
-    "dist": "electron-builder --win portable --publish never"
+    "start:safe": "electron . --safe-mode",
+    "cli": "node electron/cli.js",
+    "test": "node test/desktop.smoke.test.js",
+    "build:frontend": "npm --prefix ../frontend run build",
+    "prepare:python": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-python-runtime.ps1",
+    "dist": "npm run prepare:python && npm run build:frontend && electron-builder --win portable --publish never",
+    "dist:installer": "npm run prepare:python && npm run build:frontend && electron-builder --win nsis --publish never"
   },
   "devDependencies": {
     "electron": "^31.7.0",
@@ -21,17 +30,68 @@
     },
     "files": [
       "electron/**/*",
+      "assets/**/*",
       "package.json"
     ],
+    "extraResources": [
+      {
+        "from": "../frontend/dist",
+        "to": "frontend-dist",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "../backend/app",
+        "to": "backend/app",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc"
+        ]
+      },
+      {
+        "from": "../backend/requirements.txt",
+        "to": "backend/requirements.txt"
+      },
+      {
+        "from": "runtime-python",
+        "to": "python",
+        "filter": [
+          "**/*",
+          "!**/__pycache__/**",
+          "!**/*.pyc",
+          "!**/*.pyo"
+        ]
+      }
+    ],
     "win": {
+      "icon": "assets/icon.ico",
       "target": [
         {
           "target": "portable",
           "arch": [
             "x64"
           ]
+        },
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
         }
       ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Argus AI",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "installerHeaderIcon": "assets/icon.ico",
+      "artifactName": "Argus-AI-Setup-${version}.exe"
     },
     "portable": {
       "artifactName": "Argus-AI-Desktop.exe"

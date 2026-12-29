@@ -27,7 +27,7 @@ module.exports = {
     description: 'Argus AI · 本地质量工作台',
   },
   directories: { output: 'dist/installed' },
-  files: ['standalone/main.cjs', 'standalone/file-access.cjs', 'standalone/start.html', 'standalone/argus.ico', 'package.json'],
+  files: ['standalone/main.cjs', 'standalone/preload.cjs', 'standalone/speech.cjs', 'standalone/file-access.cjs', 'standalone/start.html', 'standalone/argus.ico', 'package.json'],
   extraResources: [
     { from: '../frontend/dist', to: 'ui', filter: ['**/*', '!**/*.map', '!**/.env*'] },
     { from: '../backend/app', to: 'backend/app', filter: clean },

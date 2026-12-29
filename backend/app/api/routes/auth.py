@@ -76,10 +76,28 @@ def _build_integrations() -> IntegrationStatus:
     )
 
 
+from functools import lru_cache
+
+
+@lru_cache(maxsize=8)
+def _matches_default_admin_password(password_hash: str) -> bool:
+    if not settings.DEFAULT_ADMIN_ENABLED or not settings.DEFAULT_ADMIN_PASSWORD:
+        return False
+    try:
+        return verify_password(settings.DEFAULT_ADMIN_PASSWORD, password_hash)
+    except Exception:
+        return False
+
+
 def _to_user_me(user: User) -> UserMeResponse:
+    using_default = (
+        user.username == settings.DEFAULT_ADMIN_USERNAME
+        and _matches_default_admin_password(user.password_hash)
+    )
     return UserMeResponse(
         **UserPublic.model_validate(user).model_dump(),
         integrations=_build_integrations(),
+        using_default_password=using_default,
     )
 
 

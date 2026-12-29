@@ -16,6 +16,7 @@ import {
 import { Link, useNavigate } from 'react-router-dom';
 import { useView } from '../contexts/ViewContext';
 import { ApiError, marketApi } from '../lib/api';
+import { getDesktopBridge } from '../lib/desktopBridge';
 import { formatDateTime } from '../lib/utils';
 import type {
   MarketCategoryItem,
@@ -81,15 +82,15 @@ export const MarketPage: React.FC = () => {
     [view, category, sort]
   );
 
-  const loadInstalls = useCallback(async () => {
-    setInstallsLoading(true);
+  const loadInstalls = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) setInstallsLoading(true);
     try {
       const res = await marketApi.listInstalls(view);
       setInstalls(res.items);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '加载已安装插件失败');
     } finally {
-      setInstallsLoading(false);
+      if (!opts?.silent) setInstallsLoading(false);
     }
   }, [view]);
 
@@ -153,7 +154,7 @@ export const MarketPage: React.FC = () => {
         );
       }
       setInstallDialog(null);
-      await Promise.all([loadCatalog({ q: searchInput.trim() || undefined }), loadInstalls()]);
+      await Promise.all([loadCatalog({ q: searchInput.trim() || undefined }), loadInstalls({ silent: true })]);
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : '安装失败';
       setInstallDialog(null);
@@ -191,13 +192,14 @@ export const MarketPage: React.FC = () => {
   const handleUninstall = async (install: MarketInstallItem) => {
     try {
       const res = await marketApi.uninstall(view, install.id);
+      setInstalls((prev) => prev.filter((row) => row.id !== install.id));
       flash(
         install.type === 'agent'
           ? `「${install.plugin_name}」已卸载，智能体已从对话下拉框移除`
           : `「${install.plugin_name}」已卸载，移除 ${res.removed_skills} 个技能`
       );
       setConfirmUninstall(null);
-      await Promise.all([loadCatalog({ q: searchInput.trim() || undefined }), loadInstalls()]);
+      await Promise.all([loadCatalog({ q: searchInput.trim() || undefined }), loadInstalls({ silent: true })]);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '卸载失败');
     }
@@ -332,12 +334,22 @@ export const MarketPage: React.FC = () => {
             浏览精选插件、一键安装：技能插件注入 AI 对话与智能终端，智能体插件进入对话下拉框，停用即生效。
           </p>
         </div>
-        <Link
-          to="/skills"
-          className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600 transition-colors hover:border-indigo-300 hover:text-indigo-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-indigo-500/50"
-        >
-          前往技能中心
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {getDesktopBridge() && (
+            <Link
+              to="/desktop-plugins"
+              className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-indigo-500"
+            >
+              管理本地桌面插件 (DSH 兼容)
+            </Link>
+          )}
+          <Link
+            to="/skills"
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600 transition-colors hover:border-indigo-300 hover:text-indigo-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-indigo-500/50"
+          >
+            前往技能中心
+          </Link>
+        </div>
       </div>
 
       {/* Tabs */}

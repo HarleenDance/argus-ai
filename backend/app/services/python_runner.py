@@ -24,7 +24,7 @@ class Execution:
 
 
 def mode():
-    if settings.SANDBOX_MODE == "local" and settings.ENVIRONMENT.lower() not in {"development", "test"}:
+    if settings.SANDBOX_MODE == "local" and settings.ENVIRONMENT.lower() not in {"development", "test", "desktop"}:
         return "disabled"
     return settings.SANDBOX_MODE
 

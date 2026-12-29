@@ -5,11 +5,11 @@ import hashlib
 import json
 import re
 from pathlib import PurePosixPath
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import select
 
 from app.core.config import settings
@@ -42,7 +42,7 @@ class Plan(BaseModel):
     incremental: bool = False
     budget: float = Field(default=0.5, gt=0, le=1000, allow_inf_nan=False)
     requirement_id: UUID | None = None
-    diff: str = Field(default="", max_length=MAX_INPUT, strip_whitespace=False)
+    diff: Annotated[str, StringConstraints(strip_whitespace=False, max_length=MAX_INPUT)] = ""
     schedule_days: Literal[0, 1, 7] = 0
     snapshot: str = Field(default="", max_length=64)
 

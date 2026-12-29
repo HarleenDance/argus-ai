@@ -1,6 +1,7 @@
 """SQLAlchemy ORM models."""
 
 from app.models.agent import AgentProfile
+from app.models.agent_trace import AgentTrace
 from app.models.autofix import IssueAutoFix
 from app.models.chat import ChatMessage, ChatSession
 from app.models.deployment import Deployment
@@ -76,6 +77,7 @@ __all__ = [
     "LLMProvider",
     "PluginInstall",
     "AgentProfile",
+    "AgentTrace",
     "TeamKnowledge",
     "RagChunk",
     "SddTemplate",

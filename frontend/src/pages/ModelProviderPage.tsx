@@ -40,9 +40,9 @@ const PRESETS: ProviderPreset[] = [
   { name: '智谱 GLM', base_url: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4-flash', note: '免费额度充足' },
   {
     name: 'Ollama 本地',
-    base_url: 'http://host.docker.internal:11434/v1',
+    base_url: 'http://127.0.0.1:11434/v1',
     model: 'qwen2.5-coder:7b',
-    note: '本地推理，密钥可留空',
+    note: '本地免费离线推理，密钥留空',
   },
   { name: '自定义', base_url: '', model: '', note: '任意 OpenAI 兼容接口' },
 ];
@@ -80,6 +80,15 @@ export const ModelProviderPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
   const [activatingId, setActivatingId] = useState<string | null>(null);
+  const [ollamaScanning, setOllamaScanning] = useState(false);
+  const [ollamaAddingModel, setOllamaAddingModel] = useState<string | null>(null);
+  const [ollamaResult, setOllamaResult] = useState<{
+    reachable: boolean;
+    base_url: string;
+    openai_base_url: string;
+    models: Array<{ name: string; size_gb: number; family: string; parameter_size: string }>;
+    detail: string;
+  } | null>(null);
 
   const flash = (msg: string) => {
     setMessage(msg);
@@ -174,6 +183,59 @@ export const ModelProviderPage: React.FC = () => {
     });
   };
 
+  const handleDiscoverOllama = async () => {
+    setOllamaScanning(true);
+    setError(null);
+    try {
+      const res = await llmProvidersApi.discoverOllama(view);
+      setOllamaResult(res);
+      if (res.reachable && res.models.length > 0) {
+        flash(`发现本机 Ollama 已安装 ${res.models.length} 个本地模型`);
+      } else if (res.reachable) {
+        flash('本机 Ollama 服务在线，但尚未拉取任何模型（可运行 ollama pull qwen2.5-coder:7b）');
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '扫描本机 Ollama 失败');
+    } finally {
+      setOllamaScanning(false);
+    }
+  };
+
+  const handleQuickAddOllama = async (modelName: string) => {
+    if (!ollamaResult) return;
+    setOllamaAddingModel(modelName);
+    setError(null);
+    try {
+      const existing = providers.find(
+        (p) => p.base_url.replace(/\/+$/, '') === ollamaResult.openai_base_url.replace(/\/+$/, '') && p.model === modelName,
+      );
+      if (existing) {
+        await llmProvidersApi.activate(view, existing.id);
+        await load();
+        flash(`已直接切换至本机 Ollama 模型「${modelName}」`);
+        return;
+      }
+      const created = await llmProvidersApi.create(view, {
+        name: `Ollama · ${modelName}`,
+        base_url: ollamaResult.openai_base_url,
+        api_key: 'ollama',
+        model: modelName,
+        input_cost_per_1m: 0,
+        output_cost_per_1m: 0,
+        is_active: true,
+      });
+      if (!created.is_active) {
+        await llmProvidersApi.activate(view, created.id);
+      }
+      await load();
+      flash(`已一键接入并启用本机免费模型「${modelName}」`);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '一键添加 Ollama 模型失败');
+    } finally {
+      setOllamaAddingModel(null);
+    }
+  };
+
   const handleSave = async () => {
     if (!form) return;
     if (!form.name.trim() || !form.base_url.trim() || !form.model.trim()) {
@@ -231,7 +293,22 @@ export const ModelProviderPage: React.FC = () => {
             自定义 OpenAI 兼容模型：对话、编辑器 AI、代码审查、终端 Agent 全部生效，密钥 Fernet 加密存储
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleDiscoverOllama()}
+            disabled={ollamaScanning}
+            data-testid="provider-discover-ollama-btn"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 transition-colors hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/20"
+            title="自动探测本机 127.0.0.1:11434 运行中的 Ollama 离线模型"
+          >
+            {ollamaScanning ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Server className="h-3.5 w-3.5" />
+            )}
+            扫描本机 Ollama（免费离线）
+          </button>
           <button
             type="button"
             onClick={() => void load()}
@@ -281,6 +358,82 @@ export const ModelProviderPage: React.FC = () => {
       {error && (
         <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-400">
           {error}
+        </div>
+      )}
+
+      {/* Local Ollama Auto-Discovery Panel */}
+      {ollamaResult && (
+        <div
+          data-testid="provider-ollama-result"
+          className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 dark:border-emerald-500/30 dark:bg-emerald-500/5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-900 dark:text-emerald-200">
+              <Server className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              本机 Ollama 自动发现（{ollamaResult.base_url}）
+              <span
+                className={[
+                  'rounded-full px-2 py-0.5 text-[10px] font-medium',
+                  ollamaResult.reachable
+                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
+                    : 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300',
+                ].join(' ')}
+              >
+                {ollamaResult.reachable ? `在线 · ${ollamaResult.models.length} 个模型` : '未检测到服务'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOllamaResult(null)}
+              className="rounded p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-zinc-800"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {!ollamaResult.reachable ? (
+            <p className="mt-2 text-xs text-slate-600 dark:text-zinc-400">
+              {ollamaResult.detail}。安装启动 Ollama 后运行{' '}
+              <code className="rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-[11px] dark:bg-zinc-800">
+                ollama pull qwen2.5-coder:7b
+              </code>{' '}
+              即可零 API 费用离线运行 AI IDE。
+            </p>
+          ) : ollamaResult.models.length === 0 ? (
+            <p className="mt-2 text-xs text-slate-600 dark:text-zinc-400">
+              Ollama 服务已启动，但本机还没有已拉取的模型。可执行{' '}
+              <code className="rounded bg-slate-200/80 px-1.5 py-0.5 font-mono text-[11px] dark:bg-zinc-800">
+                ollama pull qwen2.5-coder:7b
+              </code>{' '}
+              后重新扫描。
+            </p>
+          ) : (
+            <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {ollamaResult.models.map((m) => (
+                <div
+                  key={m.name}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200/80 bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-mono text-xs font-medium text-slate-800 dark:text-zinc-100">
+                      {m.name}
+                    </div>
+                    <div className="text-[10px] text-slate-500 dark:text-zinc-400">
+                      {[m.family, m.parameter_size, m.size_gb ? `${m.size_gb} GB` : ''].filter(Boolean).join(' · ') || '本地模型'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={ollamaAddingModel === m.name}
+                    onClick={() => void handleQuickAddOllama(m.name)}
+                    className="shrink-0 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+                  >
+                    {ollamaAddingModel === m.name ? '配置中...' : '一键启用'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

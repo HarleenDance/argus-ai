@@ -45,6 +45,70 @@ _CODEBASE_CHUNK_CHARS = 700
 _CODEBASE_CONTEXT_SNIPPET_CHARS = 600
 
 _KEYWORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]{1,}|[\u4e00-\u9fff]{2,}")
+_CAMEL_SPLIT_RE = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?=[A-Z][a-z]|\b)|\d+")
+
+
+def _tokenize_bm25(text: str) -> list[str]:
+    """Code-aware BM25 tokenizer: keeps exact identifiers + splits snake_case/camelCase + CJK bigrams."""
+    tokens: list[str] = []
+    for raw in _KEYWORD_RE.findall(text or ""):
+        if raw[0].isascii():
+            low = raw.lower()
+            tokens.append(low)
+            if "_" in raw:
+                for part in raw.split("_"):
+                    if len(part) >= 2:
+                        tokens.append(part.lower())
+            elif any(c.isupper() for c in raw[1:]):
+                for part in _CAMEL_SPLIT_RE.findall(raw):
+                    if len(part) >= 2:
+                        tokens.append(part.lower())
+        else:
+            for i in range(len(raw) - 1):
+                tokens.append(raw[i : i + 2])
+    return tokens
+
+
+def _bm25_scores(query: str, rows: list[RagChunk], k1: float = 1.5, b: float = 0.75) -> dict[int, float]:
+    """Compute Okapi BM25 scores over candidate chunks with 2x title weight."""
+    q_terms = list(dict.fromkeys(_tokenize_bm25(query)))
+    if not q_terms or not rows:
+        return {}
+    doc_tokens: list[list[str]] = []
+    doc_freq: dict[str, int] = {t: 0 for t in q_terms}
+    q_set = set(q_terms)
+    for row in rows:
+        # Weight title terms twice so filename / symbol headings rank higher
+        t_toks = _tokenize_bm25(row.title)
+        c_toks = _tokenize_bm25(row.content)
+        toks = t_toks + t_toks + c_toks
+        doc_tokens.append(toks)
+        present = set(toks) & q_set
+        for term in present:
+            doc_freq[term] += 1
+
+    n_docs = len(rows)
+    avgdl = sum(len(d) for d in doc_tokens) / max(n_docs, 1)
+    scores: dict[int, float] = {}
+    for idx, toks in enumerate(doc_tokens):
+        if not toks:
+            continue
+        dl = len(toks)
+        tf_map: dict[str, int] = {}
+        for tok in toks:
+            if tok in q_set:
+                tf_map[tok] = tf_map.get(tok, 0) + 1
+        if not tf_map:
+            continue
+        score = 0.0
+        for term, tf in tf_map.items():
+            df = doc_freq.get(term, 0)
+            idf = math.log(1.0 + (n_docs - df + 0.5) / (df + 0.5))
+            denom = tf + k1 * (1.0 - b + b * (dl / max(avgdl, 1.0)))
+            score += idf * ((tf * (k1 + 1.0)) / max(denom, 1e-9))
+        if score > 0:
+            scores[idx] = score
+    return scores
 
 
 @dataclass(frozen=True)
@@ -56,7 +120,8 @@ class RagHit:
     title: str
     content: str
     score: float
-    mode: str  # "semantic" | "keyword"
+    mode: str  # "semantic" | "keyword" (backward-compatible API contract)
+    ranking: str = "semantic"  # "hybrid-rrf" | "semantic" | "bm25"
 
 
 @dataclass(frozen=True)
@@ -243,12 +308,14 @@ async def search_similar(
     limit: int | None = None,
     source_types: list[str] | None = None,
     exclude_source_ids: list[str] | None = None,
+    hybrid: bool = False,
 ) -> list[RagHit]:
     """Retrieve the most similar indexed records for ``query``.
 
-    Tries semantic cosine search first (query embedded via the active
-    provider); degrades to keyword-overlap scoring when embeddings are
-    unavailable on either side.
+    When ``hybrid=True`` (used by ``@codebase`` retrieval) and embeddings exist,
+    fuses Semantic Cosine ranking and Okapi BM25 lexical ranking via Reciprocal
+    Rank Fusion (RRF, k=60) so exact code symbols AND semantic concepts both
+    surface cleanly. When embeddings are unavailable, runs Okapi BM25.
     """
     limit = limit or settings.RAG_SIMILAR_LIMIT
     query = (query or "").strip()
@@ -282,52 +349,90 @@ async def search_similar(
     if not rows:
         return []
 
-    # --- Semantic path -----------------------------------------------------
+    # --- Semantic / Hybrid (Semantic + BM25 RRF) path ----------------------
     query_vectors = await llm.embed_texts([query], db=db, user_id=owner_id)
     query_vec = query_vectors[0] if query_vectors else None
     semantic_rows = [(row, _decode_embedding(row.embedding)) for row in rows]
-    if query_vec is not None and any(vec is not None for _, vec in semantic_rows):
-        scored: list[RagHit] = []
-        for row, vec in semantic_rows:
+    has_embeddings = query_vec is not None and any(vec is not None for _, vec in semantic_rows)
+
+    if has_embeddings and query_vec is not None:
+        sem_scores: dict[int, float] = {}
+        for idx, (_row, vec) in enumerate(semantic_rows):
             if vec is None:
                 continue
-            score = _cosine(query_vec, vec)
-            if score >= settings.RAG_COSINE_MIN:
-                scored.append(
-                    RagHit(
-                        source_type=row.source_type,
-                        source_id=row.source_id,
-                        title=row.title,
-                        content=row.content,
-                        score=round(score, 4),
-                        mode="semantic",
-                    )
-                )
-        scored.sort(key=lambda h: h.score, reverse=True)
-        return scored[:limit]
+            sc = _cosine(query_vec, vec)
+            if sc >= settings.RAG_COSINE_MIN:
+                sem_scores[idx] = sc
 
-    # --- Keyword fallback ---------------------------------------------------
-    keywords = _extract_keywords(query)
-    if not keywords:
-        return []
-    kw_scored: list[RagHit] = []
-    for row in rows:
-        haystack = f"{row.title}\n{row.content}".lower()
-        hits = sum(1 for kw in keywords if kw.lower() in haystack)
-        if hits == 0:
-            continue
-        kw_scored.append(
-            RagHit(
-                source_type=row.source_type,
-                source_id=row.source_id,
-                title=row.title,
-                content=row.content,
-                score=round(hits / len(keywords), 4),
-                mode="keyword",
+        if not hybrid:
+            scored = [
+                RagHit(
+                    source_type=rows[idx].source_type,
+                    source_id=rows[idx].source_id,
+                    title=rows[idx].title,
+                    content=rows[idx].content,
+                    score=round(sc, 4),
+                    mode="semantic",
+                )
+                for idx, sc in sorted(sem_scores.items(), key=lambda kv: kv[1], reverse=True)
+            ]
+            return scored[:limit]
+
+        # Hybrid RRF fusion: combine Semantic Cosine rank + Okapi BM25 rank
+        bm25_map = _bm25_scores(query, rows)
+        sem_ranked = [idx for idx, _ in sorted(sem_scores.items(), key=lambda kv: kv[1], reverse=True)]
+        bm25_ranked = [idx for idx, _ in sorted(bm25_map.items(), key=lambda kv: kv[1], reverse=True)]
+        sem_rank = {idx: r + 1 for r, idx in enumerate(sem_ranked)}
+        bm25_rank = {idx: r + 1 for r, idx in enumerate(bm25_ranked)}
+        rrf_k = 60.0
+        candidates = set(sem_rank) | set(bm25_rank)
+        fused: list[tuple[float, int]] = []
+        for idx in candidates:
+            rrf = (1.0 / (rrf_k + sem_rank[idx]) if idx in sem_rank else 0.0) + (
+                1.0 / (rrf_k + bm25_rank[idx]) if idx in bm25_rank else 0.0
             )
+            fused.append((rrf, idx))
+        fused.sort(key=lambda item: item[0], reverse=True)
+        max_rrf = fused[0][0] if fused else 1.0
+        out: list[RagHit] = []
+        for rrf, idx in fused[:limit]:
+            in_sem = idx in sem_rank
+            in_bm25 = idx in bm25_rank
+            # Keep public `mode` backward-compatible ("semantic" / "keyword") while exposing `ranking`
+            mode = "semantic" if in_sem else "keyword"
+            ranking = "hybrid-rrf" if (in_sem and in_bm25) else ("semantic" if in_sem else "bm25")
+            out.append(
+                RagHit(
+                    source_type=rows[idx].source_type,
+                    source_id=rows[idx].source_id,
+                    title=rows[idx].title,
+                    content=rows[idx].content,
+                    score=round(rrf / max(max_rrf, 1e-9), 4),
+                    mode=mode,
+                    ranking=ranking,
+                )
+            )
+        return out
+
+    # --- Okapi BM25 lexical path (no embeddings available) -----------------
+    bm25_map = _bm25_scores(query, rows)
+    if not bm25_map:
+        return []
+    ranked_bm25 = sorted(bm25_map.items(), key=lambda kv: kv[1], reverse=True)
+    max_bm25 = ranked_bm25[0][1] if ranked_bm25 else 1.0
+    kw_scored = [
+        RagHit(
+            source_type=rows[idx].source_type,
+            source_id=rows[idx].source_id,
+            title=rows[idx].title,
+            content=rows[idx].content,
+            score=round(sc / max(max_bm25, 1e-9), 4),
+            mode="keyword",
+            ranking="bm25",
         )
-    kw_scored.sort(key=lambda h: h.score, reverse=True)
-    return kw_scored[:limit]
+        for idx, sc in ranked_bm25[:limit]
+    ]
+    return kw_scored
 
 
 _SOURCE_LABELS = {
@@ -552,6 +657,7 @@ async def search_codebase(
         query=query,
         source_types=[CODEBASE_SOURCE_TYPE],
         limit=limit,
+        hybrid=True,
     )
     results: list[CodebaseHit] = []
     for hit in hits:
@@ -592,6 +698,7 @@ async def build_codebase_context(
         query=query,
         source_types=[CODEBASE_SOURCE_TYPE],
         limit=limit,
+        hybrid=True,
     )
     if not hits:
         return ""

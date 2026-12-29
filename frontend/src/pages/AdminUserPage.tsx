@@ -17,6 +17,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { adminApi, ApiError, backupApi, exportLoginAuditCsv } from '../lib/api';
 import { formatDateTime, formatRelativeTime } from '../lib/utils';
 import type { BackupListResponse, LoginAuditItem, User } from '../types';
+import { IdeInputModal, type IdePromptDialogState } from '../components/workspace/IdeInputModal';
 
 const reasonLabel = (reason: string): string => {
   switch (reason) {
@@ -43,6 +44,7 @@ export const AdminUserPage: React.FC = () => {
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [userQuery, setUserQuery] = useState('');
+  const [promptDialog, setPromptDialog] = useState<IdePromptDialogState | null>(null);
 
   const [logins, setLogins] = useState<LoginAuditItem[]>([]);
   const [loginsLoading, setLoginsLoading] = useState(false);
@@ -154,50 +156,63 @@ export const AdminUserPage: React.FC = () => {
     }
   };
 
-  const handleResetPassword = async (target: User) => {
-    const newPassword = window.prompt(`为「${target.username}」设置新密码（至少 6 位）：`, '');
-    if (newPassword === null) return;
-    if (newPassword.trim().length < 6) {
-      setActionError('新密码至少需要 6 位');
-      return;
-    }
-    setActionError(null);
-    try {
-      await adminApi.resetUserPassword(target.id, newPassword.trim());
-      flash(`已重置 ${target.username} 的密码（登录锁定状态已清除）`);
-    } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : '重置密码失败');
-    }
+  const handleResetPassword = (target: User) => {
+    setPromptDialog({
+      mode: 'input',
+      title: `重置「${target.username}」的密码`,
+      description: '输入新密码（至少 6 位），重置后将自动解除登录锁定。',
+      placeholder: '至少 6 位新密码',
+      inputType: 'password',
+      confirmLabel: '确认重置',
+      onConfirm: async (newPassword) => {
+        if (newPassword.length < 6) {
+          setActionError('新密码至少需要 6 位');
+          return;
+        }
+        setActionError(null);
+        try {
+          await adminApi.resetUserPassword(target.id, newPassword);
+          flash(`已重置 ${target.username} 的密码（登录锁定状态已清除）`);
+        } catch (err) {
+          setActionError(err instanceof ApiError ? err.message : '重置密码失败');
+        }
+      },
+    });
   };
 
-  const handleEditQuota = async (target: User) => {
+  const handleEditQuota = (target: User) => {
     const current = target.monthly_token_quota;
-    const raw = window.prompt(
-      `为「${target.username}」设置本月 Token 配额（留空并确定 = 不限量，取消 = 不修改）：`,
-      current === null || current === undefined ? '' : String(current),
-    );
-    if (raw === null) return;
-    const trimmed = raw.trim();
-    let quota: number | null = null;
-    if (trimmed !== '') {
-      quota = Number(trimmed);
-      if (!Number.isInteger(quota) || quota < 0) {
-        setActionError('配额必须是不小于 0 的整数');
-        return;
-      }
-    }
-    setActionError(null);
-    try {
-      const updated = await adminApi.updateUser(target.id, { monthly_token_quota: quota });
-      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
-      flash(
-        quota === null
-          ? `已清除 ${target.username} 的配额（不限量）`
-          : `已将 ${target.username} 的月度配额设为 ${quota.toLocaleString()}`,
-      );
-    } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : '更新配额失败');
-    }
+    setPromptDialog({
+      mode: 'input',
+      title: `设置「${target.username}」本月 Token 配额`,
+      description: '输入非负整数作为每月 Token 上限；留空并确定表示不限量。',
+      placeholder: '留空 = 不限量（如 500000）',
+      initialValue: current === null || current === undefined ? '' : String(current),
+      allowEmpty: true,
+      confirmLabel: '保存配额',
+      onConfirm: async (trimmed) => {
+        let quota: number | null = null;
+        if (trimmed !== '') {
+          quota = Number(trimmed);
+          if (!Number.isInteger(quota) || quota < 0) {
+            setActionError('配额必须是不小于 0 的整数');
+            return;
+          }
+        }
+        setActionError(null);
+        try {
+          const updated = await adminApi.updateUser(target.id, { monthly_token_quota: quota });
+          setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+          flash(
+            quota === null
+              ? `已清除 ${target.username} 的配额（不限量）`
+              : `已将 ${target.username} 的月度配额设为 ${quota.toLocaleString()}`,
+          );
+        } catch (err) {
+          setActionError(err instanceof ApiError ? err.message : '更新配额失败');
+        }
+      },
+    });
   };
 
   const handleExportCsv = async () => {
@@ -639,6 +654,8 @@ export const AdminUserPage: React.FC = () => {
           )}
         </div>
       </div>
+
+      <IdeInputModal dialog={promptDialog} onClose={() => setPromptDialog(null)} />
     </div>
   );
 };

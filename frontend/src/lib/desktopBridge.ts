@@ -214,6 +214,20 @@ export interface DesktopTermStreamEvent {
   code?: number;
 }
 
+export interface DesktopSpeechEvent {
+  type: 'ready' | 'interim' | 'final' | 'error' | 'end';
+  text?: string;
+  recognizer?: string;
+  message?: string;
+  reason?: string;
+}
+
+export interface DesktopSpeechBridge {
+  start(lang?: string): Promise<{ ok: boolean; pid?: number; error?: string }>;
+  stop(): Promise<{ ok: boolean; stopped?: boolean }>;
+  onEvent(callback: (event: DesktopSpeechEvent) => void): () => void;
+}
+
 export interface ArgusDesktopAPI {
   isDesktop: true;
   platform: string;
@@ -419,17 +433,50 @@ export interface ArgusDesktopAPI {
       args?: Record<string, unknown>,
     ): Promise<{ ok: boolean; serverName: string; toolName: string; result: unknown }>;
   };
+
+  speech?: DesktopSpeechBridge;
+}
+
+export interface ArgusStandaloneAPI {
+  isStandalone: true;
+  platform: string;
+  auth?: {
+    getCachedSession(): Promise<{ token: string | null; username: string; remember: boolean }>;
+    saveCachedSession(payload: { token: string | null; username: string; remember: boolean }): Promise<{ ok: boolean }>;
+    clearCachedSession(): Promise<{ ok: boolean }>;
+  };
+  getApprovedPath(projectName: string): Promise<string | null>;
+  pickDirectory(): Promise<DesktopPickDirectoryResult>;
+  terminal: {
+    exec(command: string, cwd: string): Promise<DesktopExecResult>;
+    startStream(sessionId: string, command: string, cwd: string): Promise<{ ok: boolean; pid: number }>;
+    writeStream(sessionId: string, data: string): Promise<{ ok: boolean; error?: string }>;
+    killStream(sessionId: string): Promise<{ ok: boolean; killed: boolean }>;
+    onStreamEvent(callback: (event: DesktopTermStreamEvent) => void): () => void;
+  };
+  git: {
+    run(action: string, cwd: string, extra?: Record<string, unknown>): Promise<DesktopExecResult>;
+  };
+  speech?: DesktopSpeechBridge;
 }
 
 declare global {
   interface Window {
     argusDesktop?: ArgusDesktopAPI;
+    argusStandalone?: ArgusStandaloneAPI;
   }
 }
 
 export function getDesktopBridge(): ArgusDesktopAPI | null {
   if (typeof window !== 'undefined' && window.argusDesktop && window.argusDesktop.isDesktop) {
     return window.argusDesktop;
+  }
+  return null;
+}
+
+export function getStandaloneBridge(): ArgusStandaloneAPI | null {
+  if (typeof window !== 'undefined' && window.argusStandalone && window.argusStandalone.isStandalone) {
+    return window.argusStandalone;
   }
   return null;
 }

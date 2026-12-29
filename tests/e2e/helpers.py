@@ -97,9 +97,9 @@ class E2EConfig:
         dotenv_values = parse_dotenv_file(root / ".env")
 
         base_url = os.environ.get("ARGUS_BASE_URL", "http://localhost:8080").strip().rstrip("/")
-        admin_username = os.environ.get("ARGUS_ADMIN_USERNAME", "argus_e2e_admin").strip()
-        admin_email = os.environ.get("ARGUS_ADMIN_EMAIL", "argus_e2e_admin@example.com").strip()
-        admin_password = os.environ.get("ARGUS_ADMIN_PASSWORD", "ArgusE2E_Admin!2026")
+        admin_username = os.environ.get("ARGUS_ADMIN_USERNAME", "admin").strip()
+        admin_email = os.environ.get("ARGUS_ADMIN_EMAIL", "admin@argus.local").strip()
+        admin_password = os.environ.get("ARGUS_ADMIN_PASSWORD", "123456")
 
         secret = (
             os.environ.get("ARGUS_GITHUB_WEBHOOK_SECRET")

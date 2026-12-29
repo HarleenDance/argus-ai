@@ -5,6 +5,7 @@ import * as monaco from 'monaco-editor';
 import {
   AlertCircle,
   ArrowUpRight,
+  Check,
   ChevronDown,
   ChevronRight,
   ClipboardList,
@@ -50,6 +51,8 @@ import {
 } from 'lucide-react';
 import {
   ApiError,
+  agentsApi,
+  agentTracesApi,
   chatApi,
   llmProvidersApi,
   requirementsApi,
@@ -59,7 +62,7 @@ import {
 } from '../lib/api';
 import { useWorkspaceLayout } from '../components/workspace/useWorkspaceLayout';
 import '../components/workspace/workspace.css';
-import { getDesktopBridge } from '../lib/desktopBridge';
+import { getDesktopBridge, getStandaloneBridge } from '../lib/desktopBridge';
 import { extensionLanguage, IMPORTABLE_EXTENSIONS, monacoLanguage, setupMonaco } from '../lib/monacoSetup';
 import {
   isFsApiSupported,
@@ -90,6 +93,13 @@ import GitPanel from '../components/workspace/GitPanel';
 import DrawioBoard, { DRAWIO_FILE_PATH } from '../components/workspace/DrawioBoard';
 import { loadSavedProjectPath } from '../components/workspace/AgentGate';
 import ChatAssistantPanel from '../components/workspace/ChatAssistantPanel';
+import { CreateAgentModal } from '../components/chat/CreateAgentModal';
+import {
+  APPROVAL_MODE_MAP,
+  isDestructiveCommand,
+  isSafeAutoCommand,
+  useAgentApprovalMode,
+} from '../lib/agentApproval';
 import { IdeFileTree, type IdeTreeFile } from '../components/workspace/IdeFileTree';
 import { IdeSearchPanel, type IdeSearchHit } from '../components/workspace/IdeSearchPanel';
 import { QuickOpenModal } from '../components/workspace/QuickOpenModal';
@@ -106,7 +116,8 @@ import {
   type CheckpointFileSnapshot,
   type WorkspaceCheckpoint,
 } from '../lib/workspaceCheckpoints';
-const PENDING_WORKSPACE_PROMPT_KEY = 'argus_pending_workspace_prompt_v1';
+import { PENDING_WORKSPACE_PROMPT_KEY } from '../components/ops/AiOpsDiagnosePanel';
+import { computeCodeChangeSummary } from '../lib/codeChangeHighlight';
 import { findWorkspaceSymbol, type SymbolMatch } from '../lib/symbolNav';
 import { execCommand } from '../lib/localAgent';
 import {
@@ -123,10 +134,13 @@ import { useTheme } from '../contexts/ThemeContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useView } from '../contexts/ViewContext';
 import {
+  AgentItem,
   ChatMessage,
+  ChatSendAttachment,
   ChatSessionDetail,
   ChatToolCall,
   ComposeFileItem,
+  LLMProvider,
   RequirementSummary,
   RequirementTask,
   TerminalHost,
@@ -411,24 +425,53 @@ export const WorkspacePage: React.FC = () => {
   const [cmdkInstruction, setCmdkInstruction] = useState('');
   const [cmdkRunning, setCmdkRunning] = useState(false);
 
-  // Effective model (BYOK)
+  // Effective model (BYOK) + provider list for inline model dropdown
   const [activeModel, setActiveModel] = useState<string | null>(null);
+  const [llmProviders, setLlmProviders] = useState<LLMProvider[]>([]);
+  const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null);
+  const [switchingProvider, setSwitchingProvider] = useState(false);
 
   // Chat
   const [chatSession, setChatSession] = useState<ChatSessionDetail | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatDraft, setChatDraft] = useState('');
+  const [chatAttachments, setChatAttachments] = useState<ChatSendAttachment[]>([]);
   const [chatSending, setChatSending] = useState(false);
+  const [chatPhaseIndex, setChatPhaseIndex] = useState<number>(0);
+  const [chatPhaseDetail, setChatPhaseDetail] = useState<string | null>(null);
   // @-mention file reference suggestions
   const [atSuggestions, setAtSuggestions] = useState<string[]>([]);
   const [atActiveIndex, setAtActiveIndex] = useState(0);
+
+  // Monaco inline AI code change highlight preview
+  const aiDecorationsRef = useRef<string[]>([]);
+  const [aiHighlightPreview, setAiHighlightPreview] = useState<{
+    label: string;
+    relPath: string;
+    originalCode: string;
+    proposedCode: string;
+    mode: 'replace' | 'full';
+    startLine: number;
+    endLine: number;
+    addedCount: number;
+    removedCount: number;
+    messageId?: string;
+  } | null>(null);
 
   // Agent mode (v0.13): the model may request read/write/command tools that
   // execute here in the browser and loop until the final answer.
   const [agentMode, setAgentMode] = useState(true);
   const [agentBusy, setAgentBusy] = useState(false);
+  const [approvalMode, setApprovalMode] = useAgentApprovalMode();
+  const [workspaceAgents, setWorkspaceAgents] = useState<AgentItem[]>([]);
+  const [selectedAgentKey, setSelectedAgentKey] = useState<string>('');
+  const [createAgentOpen, setCreateAgentOpen] = useState(false);
   const [pendingChanges, setPendingChanges] = useState<Record<string, PendingFileChange>>({});
   const [applyingChange, setApplyingChange] = useState<string | null>(null);
+  const [pendingCommands, setPendingCommands] = useState<
+    Record<string, { command: string; status: 'pending' | 'approved' | 'rejected' }>
+  >({});
+  const [runningCommandId, setRunningCommandId] = useState<string | null>(null);
 
   // Drawio board (v0.14): XML persisted to diagrams/board.drawio, loaded
   // lazily the first time the board tab is opened.
@@ -689,6 +732,24 @@ export const WorkspacePage: React.FC = () => {
         setComposerFiles((prev) =>
           prev.filter((f) => `${f.path}/${f.filename}` !== key),
         );
+        void agentTracesApi
+          .create(view, {
+            source: 'composer',
+            title: `Composer ${accept ? '写入' : '拒绝'} ${file.path ? `${file.path}/` : ''}${file.filename}`,
+            prompt_preview: composerInstruction,
+            decision: accept ? 'accepted' : 'rejected',
+            steps: [
+              {
+                step: 1,
+                kind: 'composer',
+                tool: 'composer_write',
+                target: file.path ? `${file.path}/${file.filename}` : file.filename,
+                ok: accept,
+                summary: accept ? `已采纳并写入 ${file.content.length} 字符` : '用户拒绝了 Composer 变更提案',
+              },
+            ],
+          })
+          .catch(() => {});
       } catch (err) {
         notify(
           err instanceof ApiError ? err.message : `写入 ${file.filename} 失败`,
@@ -1554,15 +1615,186 @@ export const WorkspacePage: React.FC = () => {
     [],
   );
 
-  // Load the effective BYOK model badge once.
-  useEffect(() => {
-    llmProvidersApi
-      .active(view)
-      .then((res) => setActiveModel(res.model))
-      .catch(() => {
-        // Non-critical badge
-      });
+  const reloadWorkspaceAgents = useCallback(async () => {
+    try {
+      const res = await agentsApi.list(view, false);
+      setWorkspaceAgents(res.items);
+    } catch {
+      // non-fatal
+    }
   }, [view]);
+
+  // Load the effective BYOK model badge, configured provider list, and selectable agents.
+  useEffect(() => {
+    void Promise.all([
+      llmProvidersApi.active(view).catch(() => null),
+      llmProvidersApi.list(view).catch(() => null),
+      agentsApi.list(view, false).catch(() => null),
+    ]).then(([activeRes, listRes, agentRes]) => {
+      if (activeRes?.model) setActiveModel(activeRes.model);
+      if (listRes?.items) {
+        setLlmProviders(listRes.items);
+        const activeItem = listRes.items.find((p) => p.is_active);
+        if (activeItem) {
+          setSelectedProviderId(activeItem.id);
+          setActiveModel(activeItem.model);
+        }
+      }
+      if (agentRes?.items) {
+        setWorkspaceAgents(agentRes.items);
+      }
+    });
+  }, [view]);
+
+  const handleDeleteWorkspaceAgent = useCallback(
+    async (agent: AgentItem) => {
+      if (!agent.profile_id) return;
+      if (!window.confirm(`确认删除自定义智能体「${agent.name}」？`)) return;
+      try {
+        await agentsApi.remove(view, agent.profile_id);
+        if (selectedAgentKey === agent.key) setSelectedAgentKey('');
+        await reloadWorkspaceAgents();
+        notify(`已删除智能体「${agent.name}」`);
+      } catch (err) {
+        notify(err instanceof ApiError ? err.message : '删除智能体失败', 'err');
+      }
+    },
+    [view, selectedAgentKey, reloadWorkspaceAgents, notify],
+  );
+
+  const handleSelectProvider = useCallback(
+    async (provider: LLMProvider) => {
+      setSelectedProviderId(provider.id);
+      setActiveModel(provider.model);
+      setSwitchingProvider(true);
+      try {
+        await llmProvidersApi.activate(view, provider.id);
+        setLlmProviders((prev) =>
+          prev.map((item) => ({ ...item, is_active: item.id === provider.id })),
+        );
+        notify(`已切换模型：${provider.name} (${provider.model})`);
+      } catch (err) {
+        notify(err instanceof ApiError ? err.message : '切换模型失败', 'err');
+      } finally {
+        setSwitchingProvider(false);
+      }
+    },
+    [view, notify],
+  );
+
+  // Clear Monaco inline AI diff highlights cleanly
+  const clearAiHighlight = useCallback(() => {
+    setAiHighlightPreview(null);
+    if (editorRef.current && aiDecorationsRef.current.length > 0) {
+      aiDecorationsRef.current = editorRef.current.deltaDecorations(aiDecorationsRef.current, []);
+    }
+  }, []);
+
+  // Auto-clear highlight when switching active file
+  useEffect(() => {
+    clearAiHighlight();
+  }, [activeFileId, activeLocalKey, clearAiHighlight]);
+
+  const triggerMonacoCodeHighlight = useCallback(
+    (
+      proposedCode: string,
+      label: string,
+      mode: 'replace' | 'full',
+      overrideOriginal?: string,
+      overrideRelPath?: string,
+      messageId?: string,
+    ) => {
+      const editor = editorRef.current;
+      const model = editor?.getModel();
+      const cur = activeFileRef.current;
+      const relPath =
+        overrideRelPath ||
+        (cur ? (cur.path ? `${cur.path}/${cur.filename}` : cur.filename) : 'current.txt');
+      const useSelectionRange = mode === 'replace' && selection && selection.text.trim().length > 0;
+      const startLine = useSelectionRange ? selection.startLine : 1;
+      const originalCode =
+        overrideOriginal ?? (useSelectionRange ? selection.text : model?.getValue() ?? buffer);
+      const summary = computeCodeChangeSummary(originalCode, proposedCode, startLine);
+      const maxLine = model ? model.getLineCount() : Math.max(1, originalCode.split(/\r?\n/).length);
+
+      const decorations: monaco.editor.IModelDeltaDecoration[] = [];
+      const removedSet = new Set(summary.removedEditorLines);
+      const modifiedSet = new Set(summary.modifiedEditorLines);
+
+      for (const ln of removedSet) {
+        const clamped = Math.max(1, Math.min(maxLine, ln));
+        decorations.push({
+          range: new monaco.Range(clamped, 1, clamped, 1),
+          options: {
+            isWholeLine: true,
+            className: 'argus-monaco-diff-removed',
+            linesDecorationsClassName: 'argus-monaco-gutter-removed',
+            overviewRuler: {
+              color: '#f43f5e',
+              position: monaco.editor.OverviewRulerLane.Right,
+            },
+          },
+        });
+      }
+      for (const ln of modifiedSet) {
+        if (removedSet.has(ln)) continue;
+        const clamped = Math.max(1, Math.min(maxLine, ln));
+        decorations.push({
+          range: new monaco.Range(clamped, 1, clamped, 1),
+          options: {
+            isWholeLine: true,
+            className: 'argus-monaco-diff-modified',
+            linesDecorationsClassName: 'argus-monaco-gutter-modified',
+            overviewRuler: {
+              color: '#6366f1',
+              position: monaco.editor.OverviewRulerLane.Right,
+            },
+          },
+        });
+      }
+
+      if (decorations.length === 0 && model) {
+        const end = useSelectionRange ? Math.min(maxLine, selection.endLine) : Math.min(maxLine, 12);
+        decorations.push({
+          range: new monaco.Range(startLine, 1, Math.max(startLine, end), 1),
+          options: {
+            isWholeLine: true,
+            className: 'argus-monaco-diff-added',
+            linesDecorationsClassName: 'argus-monaco-gutter-added',
+            overviewRuler: {
+              color: '#10b981',
+              position: monaco.editor.OverviewRulerLane.Right,
+            },
+          },
+        });
+      }
+
+      if (editor) {
+        aiDecorationsRef.current = editor.deltaDecorations(aiDecorationsRef.current, decorations);
+        const firstLine =
+          summary.removedEditorLines[0] ?? summary.modifiedEditorLines[0] ?? startLine;
+        editor.revealLineInCenter(Math.max(1, Math.min(maxLine, firstLine)));
+      }
+
+      const endLine = useSelectionRange
+        ? selection.endLine
+        : Math.max(startLine, ...(summary.removedEditorLines.length ? summary.removedEditorLines : [maxLine]));
+
+      setAiHighlightPreview({
+        label,
+        relPath,
+        originalCode,
+        proposedCode,
+        mode,
+        startLine,
+        endLine,
+        addedCount: summary.addedCount,
+        removedCount: summary.removedCount,
+        messageId,
+      });
+    },
+    [selection, buffer],
+  );
 
   // -------------------------------------------------------------------------
   // AI assist actions
@@ -1592,15 +1824,33 @@ export const WorkspacePage: React.FC = () => {
           filename: activeFile.filename,
           instruction: action === 'custom' ? customInstruction.trim() : undefined,
           has_selection: hasSelection,
+          provider_id: selectedProviderId,
         });
         setAssistResult(res);
+        // Automatically highlight proposed code changes right inside Monaco for code-modifying actions
+        if (res.code_blocks.length > 0 && action !== 'explain') {
+          const actionLabel =
+            action === 'optimize'
+              ? 'AI 优化预览'
+              : action === 'fix'
+                ? 'AI 修复预览'
+                : action === 'comment'
+                  ? 'AI 注释预览'
+                  : 'AI 指令改动预览';
+          triggerMonacoCodeHighlight(
+            res.code_blocks[0],
+            actionLabel,
+            hasSelection ? 'replace' : 'full',
+            code,
+          );
+        }
       } catch (err) {
         setAssistError(err instanceof ApiError ? err.message : 'AI 助手调用失败');
       } finally {
         setAssistLoading(null);
       }
     },
-    [activeFile, selection, buffer, view, customInstruction],
+    [activeFile, selection, buffer, view, customInstruction, selectedProviderId, triggerMonacoCodeHighlight],
   );
 
   const applyCodeBlock = useCallback((code: string, mode: 'replace' | 'insert') => {
@@ -1661,6 +1911,7 @@ export const WorkspacePage: React.FC = () => {
         filename: activeFile.filename,
         instruction: `直接给出修改后的完整代码，不要解释：${cmdkInstruction.trim()}`,
         has_selection: hasSelection,
+        provider_id: selectedProviderId,
       });
       if (res.code_blocks.length > 0) {
         applyCodeBlock(res.code_blocks[0], hasSelection ? 'replace' : 'replace');
@@ -1685,36 +1936,38 @@ export const WorkspacePage: React.FC = () => {
   // contents (local mode reads from disk, cloud mode uses the API payload).
   const collectReferencedFiles = useCallback(
     async (text: string): Promise<{ name: string; content: string }[]> => {
-      const tokens = [...text.matchAll(/@([A-Za-z0-9_.\-/\\]+)/g)].map((m) => m[1]);
+      const tokens = Array.from(
+        new Set([...text.matchAll(/@([A-Za-z0-9_.\-/\\]+)/g)].map((m) => m[1])),
+      ).slice(0, 8);
       if (tokens.length === 0) return [];
-      const refs: { name: string; content: string }[] = [];
-      const resolved = new Set<string>();
-      for (const token of tokens.slice(0, 8)) {
-        if (resolved.has(token)) continue;
-        resolved.add(token);
-        if (isLocalMode && localProject) {
-          const entry = localEntries.find(
-            (e) =>
-              localKeyOf(e) === token ||
-              e.filename === token ||
-              localKeyOf(e).endsWith('/' + token),
-          );
-          if (entry) {
+      if (isLocalMode && localProject) {
+        const loaded = await Promise.all(
+          tokens.map(async (token) => {
+            const entry = localEntries.find(
+              (e) =>
+                localKeyOf(e) === token ||
+                e.filename === token ||
+                localKeyOf(e).endsWith('/' + token),
+            );
+            if (!entry) return null;
             try {
-              refs.push({ name: localKeyOf(entry), content: await readFileText(localProject.dirHandle, entry) });
+              return { name: localKeyOf(entry), content: await readFileText(localProject.dirHandle, entry) };
             } catch {
-              // unreadable file is skipped
+              return null;
             }
-          }
-        } else {
-          const file = files.find(
-            (f) =>
-              (f.path ? `${f.path}/${f.filename}` : f.filename) === token ||
-              f.filename === token ||
-              (f.path ? `${f.path}/${f.filename}` : f.filename).endsWith('/' + token),
-          );
-          if (file) refs.push({ name: file.path ? `${file.path}/${file.filename}` : file.filename, content: file.content });
-        }
+          }),
+        );
+        return loaded.filter((item): item is { name: string; content: string } => item !== null);
+      }
+      const refs: { name: string; content: string }[] = [];
+      for (const token of tokens) {
+        const file = files.find(
+          (f) =>
+            (f.path ? `${f.path}/${f.filename}` : f.filename) === token ||
+            f.filename === token ||
+            (f.path ? `${f.path}/${f.filename}` : f.filename).endsWith('/' + token),
+        );
+        if (file) refs.push({ name: file.path ? `${file.path}/${file.filename}` : file.filename, content: file.content });
       }
       return refs;
     },
@@ -1936,9 +2189,15 @@ export const WorkspacePage: React.FC = () => {
           };
         }
       }
-      const cwd = loadSavedProjectPath(localProject?.name ?? '');
+      let cwd = localProject?.rootPath || loadSavedProjectPath(localProject?.name ?? '');
+      if (!cwd && localProject?.name) {
+        const standalone = getStandaloneBridge();
+        if (standalone) {
+          cwd = (await standalone.getApprovedPath(localProject.name).catch(() => null)) || '';
+        }
+      }
       if (!cwd) {
-        return { ok: false, output: '未找到本地项目路径，请先在内嵌终端完成一次目录授权。' };
+        return { ok: false, output: '未找到本地项目绝对路径，请先在内嵌终端确认一次目录路径。' };
       }
       try {
         const res = await execCommand(command, cwd);
@@ -1949,41 +2208,153 @@ export const WorkspacePage: React.FC = () => {
       } catch (err) {
         return {
           ok: false,
-          output: `执行失败：${err instanceof Error ? err.message : String(err)}（请确认已启动 python tools/local_agent.py）`,
+          output: `执行失败：${err instanceof Error ? err.message : String(err)}`,
         };
       }
     },
     [isLocalMode, localProject, view, sshHostId],
   );
 
-  // Agent loop: execute the model's tool call in the browser, feed the result
-  // back through the API, and continue until the model stops requesting tools.
+  // Agent loop: execute the model's tool call under the active Sandbox approval
+  // policy (manual / auto / full), feed the result back through the API, and
+  // continue until the model stops requesting tools.
   const runAgentLoop = useCallback(
     async (sessionId: string, assistantMsg: ChatMessage, step: number): Promise<void> => {
       const toolCall: ChatToolCall | null | undefined = assistantMsg.tool_call;
       if (!toolCall || step > MAX_AGENT_STEPS) return;
-      // write_file never auto-applies: register a pending change and wait for
-      // the user to accept or reject the diff.
+
+      // 1. File write tool: manual & auto require explicit confirmation;
+      //    full-access records a Time-Machine checkpoint and auto-applies.
       if (toolCall.tool === AGENT_TOOL_WRITE) {
         const path = normalizeToolPath(String(toolCall.args.path ?? ''));
+        const content = String(toolCall.args.content ?? '');
         const existing = await readFileByPath(path);
-        setPendingChanges((prev) => ({
-          ...prev,
-          [assistantMsg.id]: {
-            path,
-            content: String(toolCall.args.content ?? ''),
-            oldContent: existing.ok ? existing.output : '',
-            status: 'pending',
-          },
-        }));
+        const oldContent = existing.ok ? existing.output : '';
+
+        if (approvalMode !== 'full') {
+          setPendingChanges((prev) => ({
+            ...prev,
+            [assistantMsg.id]: {
+              path,
+              content,
+              oldContent,
+              status: 'pending',
+            },
+          }));
+          return;
+        }
+
+        setAgentBusy(true);
+        try {
+          const cloudTarget = !isLocalMode ? findCloudFile(path) : null;
+          const existed = isLocalMode
+            ? Boolean(findLocalEntry(path))
+            : Boolean(cloudTarget);
+          recordCheckpoint('agent', `完全访问自动写入 ${path}`, [
+            {
+              relPath: path,
+              fileId: cloudTarget?.id,
+              previousContent: existed ? oldContent : null,
+              existed,
+            },
+          ]);
+          const exec = await writeFileByPath(path, content);
+          const output = truncateForModel(exec.output);
+          setPendingChanges((prev) => ({
+            ...prev,
+            [assistantMsg.id]: {
+              path,
+              content,
+              oldContent,
+              status: exec.ok ? 'applied' : 'rejected',
+            },
+          }));
+          if (exec.ok) {
+            notify(`完全访问：已自动写入 ${path}（已创建时光机快照）`);
+          }
+          const res = await chatApi.sendToolResult(view, sessionId, {
+            assistant_message_id: assistantMsg.id,
+            tool: toolCall.tool,
+            ok: exec.ok,
+            output,
+            tools: agentTools,
+          });
+          setChatMessages((prev) => [
+            ...prev,
+            makeToolMessage(assistantMsg.id, sessionId, exec.ok, output),
+            res.assistant_message,
+          ]);
+          if (res.tool_call) {
+            await runAgentLoop(sessionId, res.assistant_message, step + 1);
+          }
+        } catch (err) {
+          notify(err instanceof ApiError ? err.message : '自动写入文件失败', 'err');
+        } finally {
+          setAgentBusy(false);
+        }
         return;
       }
+
+      // 2. Shell command tool:
+      //    - Hard guardrail blocks catastrophic commands in all modes.
+      //    - manual: always requires user confirmation.
+      //    - auto: safe read-only / test commands run automatically; mutating commands ask user.
+      //    - full: runs directly without prompting.
+      if (toolCall.tool === AGENT_TOOL_COMMAND) {
+        const command = String(toolCall.args.command ?? '').trim();
+        if (isDestructiveCommand(command)) {
+          setAgentBusy(true);
+          try {
+            const blockedOutput = `沙盒安全硬拦截：禁止执行高危系统命令「${command}」。`;
+            setPendingCommands((prev) => ({
+              ...prev,
+              [assistantMsg.id]: { command, status: 'rejected' },
+            }));
+            const res = await chatApi.sendToolResult(view, sessionId, {
+              assistant_message_id: assistantMsg.id,
+              tool: toolCall.tool,
+              ok: false,
+              output: blockedOutput,
+              tools: agentTools,
+            });
+            setChatMessages((prev) => [
+              ...prev,
+              makeToolMessage(assistantMsg.id, sessionId, false, blockedOutput),
+              res.assistant_message,
+            ]);
+          } finally {
+            setAgentBusy(false);
+          }
+          return;
+        }
+
+        const autoAllowCommand =
+          approvalMode === 'full' || (approvalMode === 'auto' && isSafeAutoCommand(command));
+        if (!autoAllowCommand) {
+          setPendingCommands((prev) => ({
+            ...prev,
+            [assistantMsg.id]: { command, status: 'pending' },
+          }));
+          return;
+        }
+      }
+
+      // 3. Safe read_file or approved run_command
       setAgentBusy(true);
       try {
         const exec =
           toolCall.tool === AGENT_TOOL_COMMAND
             ? await runCommandTool(String(toolCall.args.command ?? ''))
             : await readFileByPath(String(toolCall.args.path ?? ''));
+        if (toolCall.tool === AGENT_TOOL_COMMAND) {
+          setPendingCommands((prev) => ({
+            ...prev,
+            [assistantMsg.id]: {
+              command: String(toolCall.args.command ?? ''),
+              status: 'approved',
+            },
+          }));
+        }
         const output = truncateForModel(exec.output);
         const res = await chatApi.sendToolResult(view, sessionId, {
           assistant_message_id: assistantMsg.id,
@@ -2006,7 +2377,62 @@ export const WorkspacePage: React.FC = () => {
         setAgentBusy(false);
       }
     },
-    [view, agentTools, readFileByPath, runCommandTool, notify],
+    [
+      view,
+      agentTools,
+      approvalMode,
+      isLocalMode,
+      findCloudFile,
+      findLocalEntry,
+      recordCheckpoint,
+      writeFileByPath,
+      readFileByPath,
+      runCommandTool,
+      notify,
+    ],
+  );
+
+  const handleCommandDecision = useCallback(
+    async (messageId: string, approve: boolean) => {
+      const message = chatMessages.find((m) => m.id === messageId);
+      const toolCall = message?.tool_call;
+      const sessionId = chatSession?.id;
+      if (!message || !toolCall || !sessionId || agentBusy) return;
+      const command = String(toolCall.args.command ?? '');
+      setRunningCommandId(messageId);
+      setAgentBusy(true);
+      try {
+        const exec = approve
+          ? await runCommandTool(command)
+          : { ok: false, output: `用户拒绝执行命令：${command}` };
+        setPendingCommands((prev) => ({
+          ...prev,
+          [messageId]: { command, status: approve ? 'approved' : 'rejected' },
+        }));
+        const output = truncateForModel(exec.output);
+        const res = await chatApi.sendToolResult(view, sessionId, {
+          assistant_message_id: messageId,
+          tool: toolCall.tool,
+          ok: exec.ok,
+          output,
+          tools: agentTools,
+        });
+        setChatMessages((prev) => [
+          ...prev,
+          makeToolMessage(messageId, sessionId, exec.ok, output),
+          res.assistant_message,
+        ]);
+        if (res.tool_call) {
+          await runAgentLoop(sessionId, res.assistant_message, 1);
+        }
+      } catch (err) {
+        notify(err instanceof ApiError ? err.message : '命令审批结果回传失败', 'err');
+      } finally {
+        setRunningCommandId(null);
+        setAgentBusy(false);
+      }
+    },
+    [chatMessages, chatSession, agentBusy, runCommandTool, view, agentTools, runAgentLoop, notify],
   );
 
   // User decision on a pending write_file change: apply to disk (or reject),
@@ -2056,6 +2482,30 @@ export const WorkspacePage: React.FC = () => {
             status: exec.ok && accept ? 'applied' : 'rejected',
           },
         }));
+        void agentTracesApi
+          .create(view, {
+            session_id: sessionId,
+            source: 'agent',
+            title: `Agent ${accept ? '写入' : '拒绝'} ${path}`,
+            prompt_preview: message.content || `write_file(${path})`,
+            model_used: message.model_used || '',
+            is_fallback: Boolean(message.is_fallback),
+            total_tokens: Number(message.total_tokens || 0),
+            latency_ms: Number(message.latency_ms || 0),
+            decision: exec.ok && accept ? 'accepted' : 'rejected',
+            steps: [
+              {
+                step: 1,
+                kind: 'tool',
+                tool: toolCall.tool,
+                target: path,
+                ok: exec.ok && accept,
+                summary: output.slice(0, 600),
+                diff_preview: `${(pendingChanges[messageId]?.oldContent ?? '').length} → ${content.length} chars`,
+              },
+            ],
+          })
+          .catch(() => {});
         setChatMessages((prev) => [
           ...prev,
           makeToolMessage(messageId, sessionId, exec.ok, output),
@@ -2135,26 +2585,59 @@ export const WorkspacePage: React.FC = () => {
   }, []);
 
   const handleChatSend = useCallback(async () => {
-    if (!chatDraft.trim() || chatSending) return;
     const rawText = chatDraft.trim();
+    const attachmentsToSend = chatAttachments;
+    if ((!rawText && attachmentsToSend.length === 0) || chatSending) return;
+    const effectivePrompt = rawText || `请分析我上传的 ${attachmentsToSend.length} 个附件并给出建议`;
+    const optimisticId = `optimistic-${Date.now()}`;
+    const optimisticUserMsg: ChatMessage = {
+      id: optimisticId,
+      session_id: chatSession?.id ?? 'pending',
+      role: 'user',
+      content: effectivePrompt,
+      attachments: attachmentsToSend.map((a) => ({
+        filename: a.filename,
+        mime_type: a.mime_type,
+        size: a.size,
+      })),
+      created_at: new Date().toISOString(),
+    };
+
     setChatDraft('');
+    setChatAttachments([]);
+    setChatMessages((prev) => [...prev, optimisticUserMsg]);
     setChatSending(true);
+    setChatPhaseIndex(0);
+    setChatPhaseDetail(
+      attachmentsToSend.length > 0
+        ? `正在解析 ${attachmentsToSend.length} 个附件与 @引用文件…`
+        : '正在读取当前文件与 @引用上下文…',
+    );
     try {
+      const refsPromise = collectReferencedFiles(effectivePrompt);
       let sessionId = chatSession?.id ?? null;
-      if (!sessionId) {
-        const created = await chatApi.createSession(view, {
-          context_type: 'general',
-          title: activeFile ? `AI 工作区：${activeFile.filename}` : 'AI 工作区对话',
-        });
-        setChatSession(created);
-        sessionId = created.id;
+      const [refs, createdSession] = await Promise.all([
+        refsPromise,
+        sessionId
+          ? Promise.resolve(null)
+          : chatApi.createSession(view, {
+              context_type: 'general',
+              title: activeFile ? `AI 工作区：${activeFile.filename}` : 'AI 工作区对话',
+            }),
+      ]);
+      if (createdSession) {
+        setChatSession(createdSession);
+        sessionId = createdSession.id;
       }
-      // Local mode has no cloud file id; the project context travels in the
-      // message body instead. Chat mode may send without an open file — the
-      // context then comes from the @-references and the checked context
-      // files in the chat sidebar.
+
+      setChatPhaseIndex(1);
+      setChatPhaseDetail(
+        refs.length > 0
+          ? `已装载 ${refs.length} 个引用文件，正在构建项目语义上下文…`
+          : '正在注入当前代码与工作区结构上下文…',
+      );
+
       const fileId = !isLocalMode && activeFile ? activeFile.id : undefined;
-      const refs = await collectReferencedFiles(rawText);
       if (!isLocalMode) {
         for (const file of files) {
           if (refs.length >= 8) break;
@@ -2164,26 +2647,62 @@ export const WorkspacePage: React.FC = () => {
           }
         }
       }
-      const text = isLocalMode || attachProjectContext || refs.length > 0
-        ? buildProjectContext(rawText, refs)
-        : rawText;
-      const res = await chatApi.sendMessage(view, sessionId, text, fileId, agentMode, agentTools);
-      setChatMessages((prev) => {
-        const next = [...prev, res.user_message, res.assistant_message];
-        return next;
-      });
+      const text =
+        isLocalMode || attachProjectContext || refs.length > 0
+          ? buildProjectContext(effectivePrompt, refs)
+          : effectivePrompt;
+
+      const activeAgentObj = selectedAgentKey
+        ? workspaceAgents.find((a) => a.key === selectedAgentKey) ?? null
+        : null;
+      setChatPhaseIndex(2);
+      setChatPhaseDetail(
+        `正在调用 ${activeModel || 'AI 引擎'} 深度推理${
+          activeAgentObj
+            ? `（${activeAgentObj.name} · ${APPROVAL_MODE_MAP[approvalMode].label}）`
+            : agentMode
+              ? `（Agent · ${APPROVAL_MODE_MAP[approvalMode].label}）`
+              : ''
+        }…`,
+      );
+
+      const res = await chatApi.sendMessage(
+        view,
+        sessionId!,
+        text,
+        fileId,
+        agentMode,
+        agentTools,
+        selectedAgentKey || undefined,
+        attachmentsToSend.length > 0 ? attachmentsToSend : undefined,
+        false,
+        selectedProviderId,
+      );
+
+      setChatPhaseIndex(3);
+      setChatPhaseDetail('正在渲染回答与代码变更 Diff…');
+      setChatMessages((prev) => [
+        ...prev.filter((m) => m.id !== optimisticId),
+        { ...res.user_message, content: effectivePrompt },
+        res.assistant_message,
+      ]);
       if (agentMode && res.tool_call) {
-        await runAgentLoop(sessionId, res.assistant_message, 1);
+        await runAgentLoop(sessionId!, res.assistant_message, 1);
       }
     } catch (err) {
+      setChatMessages((prev) => prev.filter((m) => m.id !== optimisticId));
       setChatDraft(rawText);
+      setChatAttachments(attachmentsToSend);
       notify(err instanceof ApiError ? err.message : '发送消息失败', 'err');
     } finally {
       setChatSending(false);
+      setChatPhaseDetail(null);
     }
   }, [
     activeFile,
+    activeModel,
     chatDraft,
+    chatAttachments,
     chatSending,
     chatSession,
     view,
@@ -2196,6 +2715,10 @@ export const WorkspacePage: React.FC = () => {
     contextFileIds,
     agentMode,
     agentTools,
+    selectedAgentKey,
+    workspaceAgents,
+    approvalMode,
+    selectedProviderId,
     runAgentLoop,
   ]);
 
@@ -2813,6 +3336,23 @@ export const WorkspacePage: React.FC = () => {
         }
         setCheckpointPopoverOpen(false);
         notify(`时光机已回滚「${cp.label}」（恢复 ${restoredCount} 个文件）`);
+        void agentTracesApi
+          .create(view, {
+            source: 'checkpoint-rollback',
+            title: `时光机回滚：${cp.label}`,
+            prompt_preview: `用户回滚了快照 ${cp.id}（来源 ${cp.source}）`,
+            decision: 'rolled_back',
+            feedback_note: `恢复 ${restoredCount} 个文件：${cp.files.map((f) => f.relPath).join(', ')}`,
+            steps: cp.files.map((f, idx) => ({
+              step: idx + 1,
+              kind: 'rollback',
+              tool: 'checkpoint_restore',
+              target: f.relPath,
+              ok: true,
+              summary: f.existed ? '已恢复至修改前快照内容' : '已删除 AI 新建文件',
+            })),
+          })
+          .catch(() => {});
       } catch (err) {
         notify(err instanceof Error ? `回滚失败：${err.message}` : '回滚快照失败', 'err');
       } finally {
@@ -4712,6 +5252,74 @@ export const WorkspacePage: React.FC = () => {
                 </div>
               )}
 
+              {/* AI Inline Code Change Visual Highlight Bar */}
+              {aiHighlightPreview && (
+                <div
+                  data-testid="workspace-ai-highlight-bar"
+                  className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-indigo-200 bg-gradient-to-r from-indigo-50 via-sky-50/80 to-emerald-50/70 px-3 py-1.5 text-xs dark:border-indigo-500/30 dark:from-indigo-500/15 dark:via-sky-500/10 dark:to-emerald-500/10"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+                    <span className="truncate font-semibold text-indigo-800 dark:text-indigo-200">
+                      {aiHighlightPreview.label}
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white/80 px-2 py-0.5 font-mono text-[10.5px] font-semibold dark:bg-zinc-900/80">
+                      <span className="text-emerald-600 dark:text-emerald-400">
+                        +{aiHighlightPreview.addedCount}
+                      </span>
+                      <span className="text-rose-600 dark:text-rose-400">
+                        -{aiHighlightPreview.removedCount}
+                      </span>
+                    </span>
+                    <span className="hidden font-mono text-[10.5px] text-slate-500 sm:inline dark:text-zinc-400">
+                      L{aiHighlightPreview.startLine}–L{aiHighlightPreview.endLine} 已在编辑器高亮
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      data-testid="workspace-ai-highlight-diff-btn"
+                      onClick={() =>
+                        setGitDiffView({
+                          relPath: aiHighlightPreview.relPath,
+                          original: aiHighlightPreview.originalCode,
+                          modified: aiHighlightPreview.proposedCode,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-white px-2 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-50 dark:border-indigo-500/30 dark:bg-zinc-900 dark:text-indigo-300"
+                    >
+                      <Columns2 className="h-3 w-3" />
+                      分栏 Diff
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="workspace-ai-highlight-accept-btn"
+                      onClick={() => {
+                        if (aiHighlightPreview.messageId) {
+                          void handleWriteDecision(aiHighlightPreview.messageId, true);
+                        } else {
+                          applyCodeBlock(aiHighlightPreview.proposedCode, 'replace');
+                        }
+                        clearAiHighlight();
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500"
+                    >
+                      <Check className="h-3 w-3" />
+                      接受变更
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="workspace-ai-highlight-dismiss-btn"
+                      onClick={clearAiHighlight}
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600 hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                    >
+                      <X className="h-3 w-3" />
+                      清除高亮
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Monaco + Split Editor + Cmd+K inline edit */}
               <div className="relative flex min-h-0 flex-1 overflow-hidden" data-testid="workspace-editor">
                 <div className="relative min-h-0 min-w-0 flex-1">
@@ -4720,6 +5328,17 @@ export const WorkspacePage: React.FC = () => {
                     height="100%"
                     language={monacoLanguage(activeFile.language)}
                     theme={theme === 'dark' ? 'argus-dark' : 'vs'}
+                    beforeMount={(m) => {
+                      m.editor.defineTheme('argus-dark', {
+                        base: 'vs-dark',
+                        inherit: true,
+                        rules: [],
+                        colors: {
+                          'editor.background': '#14151c',
+                          'editorGutter.background': '#14151c',
+                        },
+                      });
+                    }}
                     value={buffer}
                     onChange={(value) => {
                       const next = value ?? '';
@@ -5221,15 +5840,43 @@ export const WorkspacePage: React.FC = () => {
           {rightTab === 'assistant' && (
             <ChatAssistantPanel
               isLocalMode={isLocalMode}
+              view={view}
               activeModel={activeModel}
+              providers={llmProviders}
+              selectedProviderId={selectedProviderId}
+              onSelectProvider={(p) => void handleSelectProvider(p)}
+              switchingProvider={switchingProvider}
+              approvalMode={approvalMode}
+              onApprovalModeChange={(nextMode) => {
+                setApprovalMode(nextMode);
+                notify(`沙盒审批已切换为「${APPROVAL_MODE_MAP[nextMode].label}」：${APPROVAL_MODE_MAP[nextMode].subtitle}`);
+              }}
+              agents={workspaceAgents}
+              selectedAgentKey={selectedAgentKey}
+              onSelectBuiltinAgent={(kind) => {
+                setSelectedAgentKey('');
+                setAgentMode(kind === 'agent');
+                notify(kind === 'agent' ? '已切换到内置 Agent 模式' : '已切换到内置 Chat 问答模式');
+              }}
+              onSelectCustomAgent={(agent) => {
+                setSelectedAgentKey(agent.key);
+                setAgentMode(true);
+                notify(`已切换智能体：${agent.icon} ${agent.name}`);
+              }}
+              onOpenCreateAgent={() => setCreateAgentOpen(true)}
+              onDeleteCustomAgent={(agent) => void handleDeleteWorkspaceAgent(agent)}
               chatSession={chatSession}
               chatMessages={chatMessages}
               chatDraft={chatDraft}
               setChatDraft={setChatDraft}
+              chatAttachments={chatAttachments}
+              setChatAttachments={setChatAttachments}
+              onAttachmentError={(msg) => notify(msg, 'err')}
               chatSending={chatSending}
+              chatPhaseIndex={chatPhaseIndex}
+              chatPhaseDetail={chatPhaseDetail}
               agentBusy={agentBusy}
               agentMode={agentMode}
-              setAgentMode={setAgentMode}
               attachProjectContext={attachProjectContext}
               setAttachProjectContext={setAttachProjectContext}
               atSuggestions={atSuggestions}
@@ -5241,6 +5888,27 @@ export const WorkspacePage: React.FC = () => {
               pendingChanges={pendingChanges}
               applyingChange={applyingChange}
               onWriteDecision={(id, accept) => void handleWriteDecision(id, accept)}
+              pendingCommands={pendingCommands}
+              runningCommandId={runningCommandId}
+              onCommandDecision={(id, approve) => void handleCommandDecision(id, approve)}
+              currentEditorCode={buffer}
+              currentSelectedCode={selection?.text ?? null}
+              onPreviewCodeChange={(proposed, label, mode) =>
+                triggerMonacoCodeHighlight(proposed, label, mode)
+              }
+              onOpenSideBySideDiff={(relPath, original, modified) =>
+                setGitDiffView({ relPath, original, modified })
+              }
+              onPreviewAgentChange={(relPath, oldContent, newContent, messageId) =>
+                triggerMonacoCodeHighlight(
+                  newContent,
+                  `Agent 修改预览 · ${relPath.split('/').pop() || relPath}`,
+                  'full',
+                  oldContent,
+                  relPath,
+                  messageId,
+                )
+              }
               sshHosts={sshHosts}
               sshHostId={sshHostId}
               setSshHostId={setSshHostId}
@@ -5259,7 +5927,10 @@ export const WorkspacePage: React.FC = () => {
               customInstruction={customInstruction}
               setCustomInstruction={setCustomInstruction}
               onRunAssist={(action) => void runAssist(action)}
-              onApplyCodeBlock={(code, mode) => applyCodeBlock(code, mode)}
+              onApplyCodeBlock={(code, mode) => {
+                applyCodeBlock(code, mode);
+                clearAiHighlight();
+              }}
             />
           )}
         </aside>
@@ -5652,6 +6323,21 @@ export const WorkspacePage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Create Custom Agent Modal + AI Smart-Generate Sub-Modal (Reference Image 5) */}
+      <CreateAgentModal
+        open={createAgentOpen}
+        view={view}
+        selectedProviderId={selectedProviderId}
+        onClose={() => setCreateAgentOpen(false)}
+        onCreated={(profile) => {
+          void reloadWorkspaceAgents().then(() => {
+            setSelectedAgentKey(profile.id);
+            setAgentMode(true);
+            notify(`已创建并切换到智能体「${profile.name}」`);
+          });
+        }}
+      />
 
       {/* Toast */}
       {toast && (

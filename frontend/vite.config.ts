@@ -26,5 +26,20 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (id.includes('monaco-editor') || id.includes('@monaco-editor')) return 'vendor-monaco';
+          if (id.includes('@xterm')) return 'vendor-xterm';
+          if (id.includes('recharts') || id.includes('d3-')) return 'vendor-charts';
+          if (id.includes('lucide-react')) return 'vendor-lucide';
+          if (id.includes('react-router') || id.includes('/react-dom/') || id.includes('/react/')) {
+            return 'vendor-react';
+          }
+          return undefined;
+        },
+      },
+    },
   },
 });

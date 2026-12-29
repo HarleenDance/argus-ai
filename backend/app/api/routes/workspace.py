@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import ViewScope, resolve_view_scope
 from app.db.base import utcnow
 from app.db.session import get_db
-from app.llm.client import llm
+from app.llm.client import llm, resolve_provider_by_id
 from app.llm.fallback import _snake_case, fallback_workspace_analyze, fallback_workspace_assist
 from app.models.requirement import Requirement, RequirementTask
 from app.models.review import Review
@@ -89,12 +89,12 @@ def _clean_path(raw: str) -> str:
     parts = [seg for seg in value.split("/") if seg not in ("", ".")]
     if any(seg == ".." for seg in parts):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Path must not contain '..' segments",
         )
     if value.startswith("/") or re.match(r"^[A-Za-z]:", value):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Path must be relative, not absolute",
         )
     return "/".join(parts)[:512]
@@ -104,7 +104,7 @@ def _clean_filename(raw: str) -> str:
     clean_name = raw.strip()
     if "/" in clean_name or "\\" in clean_name or clean_name.startswith("."):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Filename must be a flat name without path separators",
         )
     return clean_name[:255]
@@ -680,20 +680,31 @@ async def workspace_assist(
         instruction=payload.instruction,
         has_selection=payload.has_selection,
     )
+    provider_override = None
+    if payload.provider_id is not None:
+        provider_override = await resolve_provider_by_id(db, scope.user.id, payload.provider_id)
+        if provider_override is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Selected model provider not found",
+            )
     try:
-        llm_res = await llm.chat_text(
-            messages=messages,
-            fallback_fn=lambda: fallback_workspace_assist(
+        llm_kwargs: dict = {
+            "messages": messages,
+            "fallback_fn": lambda: fallback_workspace_assist(
                 action=payload.action,
                 code=payload.code,
                 language=payload.language,
                 filename=payload.filename,
             ),
-            operation="workspace_assist",
-            db=db,
-            user_id=scope.user.id,
-            temperature=0.2,
-        )
+            "operation": "workspace_assist",
+            "db": db,
+            "user_id": scope.user.id,
+            "temperature": 0.2,
+        }
+        if provider_override is not None:
+            llm_kwargs["provider_override"] = provider_override
+        llm_res = await llm.chat_text(**llm_kwargs)
         content = llm_res.content
         model_used = llm_res.model
         is_fallback = llm_res.is_fallback

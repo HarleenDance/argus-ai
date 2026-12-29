@@ -25,6 +25,7 @@ htmlcov/
 venv/
 ENV/
 env/
+desktop/runtime-python/
 
 # Frontend / Node
 node_modules/

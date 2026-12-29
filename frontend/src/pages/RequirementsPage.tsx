@@ -42,6 +42,7 @@ import {
   workspaceApi,
 } from '../lib/api';
 import { formatDateTime, formatRelativeTime } from '../lib/utils';
+import { TraceabilityTimeline } from '../components/requirements/TraceabilityTimeline';
 import {
   AdvanceStageResponse,
   BuilderWriteResult,
@@ -1603,6 +1604,9 @@ const RequirementDetailView: React.FC<{ requirementId: string }> = ({ requiremen
           </div>
         )}
       </section>
+
+      {/* End-to-end Requirement Traceability Timeline */}
+      <TraceabilityTimeline requirementId={requirement.id} />
 
       {/* Release gate & linked reviews */}
       <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">

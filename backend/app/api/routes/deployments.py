@@ -7,7 +7,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import AfterValidator
+from pydantic import AfterValidator, BaseModel, Field
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -554,3 +554,301 @@ async def generate_ops_insight(
         is_fallback=is_fallback,
         generated_at=utcnow(),
     )
+
+
+class OpsDiagnoseRequest(BaseModel):
+    alert_text: str = Field(..., min_length=3, max_length=8000)
+    host_name: str = Field(default="", max_length=128)
+    deployment_id: UUID | None = None
+    window_hours: int = Field(default=72, ge=1, le=720)
+
+
+@router.post("/ops/diagnose")
+async def diagnose_ops_incident(
+    payload: OpsDiagnoseRequest,
+    scope: ViewScope = Depends(resolve_view_scope),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, object]:
+    """AIOps closed-loop root-cause diagnosis correlating alert logs with recent
+    deployments, code reviews, diffs, and open issues.
+
+    Strictly read-only & advisory: always returns an explicit human-confirmation
+    disclaimer and NEVER auto-applies patches or triggers production rollbacks.
+    """
+    import json as _json
+    import re as _re
+    from datetime import timedelta
+
+    from app.models.review import Review, ReviewIssue
+
+    alert_text = payload.alert_text.strip()
+    cutoff = utcnow() - timedelta(hours=payload.window_hours)
+
+    dep_filters = [Deployment.created_at >= cutoff]
+    rev_filters = [Review.created_at >= cutoff]
+    iss_filters = [ReviewIssue.status == "open"]
+    if scope.owner_filter_id is not None:
+        dep_filters.append(Deployment.owner_id == scope.owner_filter_id)
+        rev_filters.append(Review.owner_id == scope.owner_filter_id)
+        iss_filters.append(ReviewIssue.owner_id == scope.owner_filter_id)
+
+    recent_deployments = list(
+        (
+            await db.execute(
+                select(Deployment)
+                .where(*dep_filters)
+                .order_by(Deployment.created_at.desc())
+                .limit(12)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    # Include explicitly referenced deployment even if outside window_hours (ownership scoped!)
+    if payload.deployment_id is not None and not any(d.id == payload.deployment_id for d in recent_deployments):
+        explicit_filters = [Deployment.id == payload.deployment_id]
+        if scope.owner_filter_id is not None:
+            explicit_filters.append(Deployment.owner_id == scope.owner_filter_id)
+        explicit_dep = (await db.execute(select(Deployment).where(*explicit_filters))).scalar_one_or_none()
+        if explicit_dep is not None:
+            recent_deployments.insert(0, explicit_dep)
+
+    recent_reviews = list(
+        (
+            await db.execute(
+                select(Review)
+                .where(*rev_filters)
+                .order_by(Review.created_at.desc())
+                .limit(10)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    open_issues = list(
+        (
+            await db.execute(
+                select(ReviewIssue)
+                .where(*iss_filters)
+                .order_by(ReviewIssue.created_at.desc())
+                .limit(15)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    # Extract correlation tokens (filenames, identifiers, error classes, CJK 2-grams)
+    raw_tokens = _re.findall(r"[A-Za-z_][A-Za-z0-9_./-]{2,}|[\u4e00-\u9fff]{2,}", alert_text)
+    alert_tokens = {tok.lower() for tok in raw_tokens if len(tok) >= 2}
+
+    def _overlap_terms(text: str) -> list[str]:
+        low = (text or "").lower()
+        return [tok for tok in alert_tokens if tok in low][:8]
+
+    suspected_changes: list[dict[str, object]] = []
+    for dep in recent_deployments:
+        blob = f"{dep.title} {dep.version or ''} {dep.environment} {dep.summary or ''} {dep.error_message or ''}"
+        matched = _overlap_terms(blob)
+        score = len(matched) * 2
+        reasons: list[str] = []
+        if payload.deployment_id is not None and dep.id == payload.deployment_id:
+            score += 6
+            reasons.append("告警直接关联的部署记录")
+        if dep.status == "failed":
+            score += 4
+            reasons.append("该次部署状态为 failed")
+        if matched:
+            reasons.append(f"命中告警关键词：{', '.join(matched[:4])}")
+        if score > 0:
+            suspected_changes.append(
+                {
+                    "kind": "deployment",
+                    "id": str(dep.id),
+                    "title": f"[{dep.environment}] {dep.title}",
+                    "status": dep.status,
+                    "score": score,
+                    "match_reason": "；".join(reasons),
+                    "detail": (dep.error_message or dep.summary or dep.version or "")[:240],
+                    "route": f"/deployments/{dep.id}",
+                    "timestamp": dep.created_at.isoformat(),
+                }
+            )
+
+    for rev in recent_reviews:
+        blob = f"{rev.title} {rev.repo_name or ''} {rev.branch or ''} {rev.summary or ''} {(rev.raw_diff or '')[:3000]}"
+        matched = _overlap_terms(blob)
+        score = len(matched) * 2 + (2 if rev.verdict == "request_changes" else 0)
+        if score > 0:
+            reasons = []
+            if matched:
+                reasons.append(f"代码 Diff / 标题命中关键词：{', '.join(matched[:4])}")
+            if rev.verdict == "request_changes":
+                reasons.append("该次审查结论为 request_changes")
+            suspected_changes.append(
+                {
+                    "kind": "review",
+                    "id": str(rev.id),
+                    "title": rev.title,
+                    "status": rev.verdict or rev.status,
+                    "score": score,
+                    "match_reason": "；".join(reasons),
+                    "detail": (rev.summary or "")[:240],
+                    "route": f"/reports/{rev.id}",
+                    "timestamp": rev.created_at.isoformat(),
+                }
+            )
+
+    for iss in open_issues:
+        blob = f"{iss.title} {iss.file_path} {iss.category} {iss.description} {iss.evidence_snippet}"
+        matched = _overlap_terms(blob)
+        score = len(matched) * 2 + (3 if iss.severity in ("critical", "high") else 0)
+        if matched or iss.severity in ("critical", "high"):
+            reasons = []
+            if matched:
+                reasons.append(f"未决缺陷命中：{', '.join(matched[:4])}")
+            if iss.severity in ("critical", "high"):
+                reasons.append(f"未解决的 {iss.severity.upper()} 级别缺陷")
+            suspected_changes.append(
+                {
+                    "kind": "issue",
+                    "id": str(iss.id),
+                    "title": f"[{iss.severity.upper()}] {iss.title}",
+                    "status": iss.status,
+                    "score": score,
+                    "match_reason": "；".join(reasons),
+                    "detail": f"{iss.file_path}" + (f":{iss.line_number}" if iss.line_number else ""),
+                    "route": "/issues",
+                    "timestamp": iss.created_at.isoformat(),
+                }
+            )
+
+    suspected_changes.sort(key=lambda x: int(x["score"]), reverse=True)
+    top_changes = suspected_changes[:6]
+
+    # Severity heuristic for deterministic fallback
+    low_alert = alert_text.lower()
+    if any(k in low_alert for k in ("oom", "panic", "fatal", "500", "crash", "deadlock", "connection refused", "timeout", "critical")):
+        default_severity = "critical"
+    elif any(k in low_alert for k in ("error", "exception", "traceback", "failed", "502", "503", "403")):
+        default_severity = "high"
+    else:
+        default_severity = "medium"
+
+    def _build_fallback_json() -> str:
+        hypotheses = []
+        if top_changes:
+            first = top_changes[0]
+            hypotheses.append(
+                {
+                    "title": f"可疑变更关联：{first['title']}",
+                    "confidence": "medium",
+                    "reasoning": f"告警与最近 {payload.window_hours}h 内的 {first['kind']} 高度重合（{first['match_reason']}）。当前运行在规则降级模式，请人工核对完整日志与 Diff。",
+                    "verify_cmd": "git log -n 5 --stat",
+                }
+            )
+        hypotheses.append(
+            {
+                "title": "运行时依赖 / 配置 / 资源瓶颈排查",
+                "confidence": "low",
+                "reasoning": "需排查目标主机内存/磁盘、环境变量、数据库连接池或下游接口超时。",
+                "verify_cmd": "df -h && free -m && tail -n 100 /var/log/syslog 2>/dev/null || true",
+            }
+        )
+        return _json.dumps(
+            {
+                "severity": default_severity,
+                "summary": (
+                    f"基于规则关联在最近 {payload.window_hours}h 内定位到 {len(top_changes)} 条高度相关变更/缺陷。"
+                    if top_changes
+                    else f"最近 {payload.window_hours}h 内未匹配到直接相关的部署或审查记录，建议结合日志上下文在工作区排查。"
+                ),
+                "root_cause_hypotheses": hypotheses,
+                "verification_commands": [
+                    "git log -n 5 --oneline",
+                    "pytest -q --tb=short",
+                ],
+                "suggested_patch": "",
+            },
+            ensure_ascii=False,
+        )
+
+    context_lines = [
+        f"告警主机: {payload.host_name or '未指定'}",
+        f"告警/异常日志:\n{alert_text[:3000]}",
+        "最近关联变更候选:",
+    ]
+    for c in top_changes:
+        context_lines.append(f"- ({c['kind']} · {c['status']}) {c['title']} | {c['match_reason']} | {c['detail']}")
+
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "你是资深 AIOps 根因诊断专家。请根据告警日志和最近变更候选输出严格 JSON 对象，包含字段："
+                '{"severity": "critical|high|medium|low", "summary": "简明结论", '
+                '"root_cause_hypotheses": [{"title": "...", "confidence": "high|medium|low", "reasoning": "...", "verify_cmd": "..."}], '
+                '"verification_commands": ["..."], "suggested_patch": "可选修复代码片段或空字符串"}。'
+                "严禁捏造未在上下文中出现的文件名或提交号；不确定的结论请标注低置信度。"
+            ),
+        },
+        {"role": "user", "content": "\n".join(context_lines)},
+    ]
+
+    llm_res = await llm.chat_text(
+        messages=messages,
+        fallback_fn=_build_fallback_json,
+        operation="ops_diagnose",
+        db=db,
+        user_id=scope.user.id,
+        temperature=0.2,
+    )
+
+    parsed_diag: dict[str, object] = {}
+    raw_content = (llm_res.content or "").strip()
+    try:
+        # Strip optional markdown code fences around JSON
+        fenced = _re.search(r"```(?:json)?\s*(\{.*?\})\s*```", raw_content, _re.S)
+        parsed_diag = _json.loads(fenced.group(1) if fenced else raw_content)
+        if not isinstance(parsed_diag, dict):
+            parsed_diag = {}
+    except Exception:
+        parsed_diag = _json.loads(_build_fallback_json())
+
+    summary_text = str(parsed_diag.get("summary") or "已完成告警关联与根因分析，请人工复核。")
+    hypotheses_out = parsed_diag.get("root_cause_hypotheses")
+    if not isinstance(hypotheses_out, list):
+        hypotheses_out = []
+    verify_cmds = parsed_diag.get("verification_commands")
+    if not isinstance(verify_cmds, list):
+        verify_cmds = []
+    suggested_patch = str(parsed_diag.get("suggested_patch") or "")
+    severity_out = str(parsed_diag.get("severity") or default_severity)
+
+    suggested_fix_prompt = (
+        f"【AIOps 线上异常修复任务】\n"
+        f"告警摘要：{summary_text}\n"
+        f"原始告警日志：\n{alert_text[:1500]}\n"
+        + (
+            "高度可疑变更：\n"
+            + "\n".join(f"- {c['title']}（{c['match_reason']}）" for c in top_changes[:3])
+            + "\n"
+            if top_changes
+            else ""
+        )
+        + "请先定位涉及代码文件并核实根因，给出最小化修复 Diff 与对应回归测试（勿直接跳过测试）。"
+    )
+
+    return {
+        "disclaimer": "AI 推测分析，仅供定位参考——修改代码或回滚生产前必须由工程师人工核验，系统不会自动合并或自动执行线上变更。",
+        "severity": severity_out,
+        "summary": summary_text,
+        "model": llm_res.model or "deterministic-fallback",
+        "is_fallback": llm_res.is_fallback,
+        "suspected_changes": top_changes,
+        "root_cause_hypotheses": hypotheses_out,
+        "verification_commands": [str(c) for c in verify_cmds[:6]],
+        "suggested_patch": suggested_patch,
+        "suggested_fix_prompt": suggested_fix_prompt,
+        "generated_at": utcnow().isoformat(),
+    }

@@ -23,7 +23,7 @@ client = build_opener(ProxyHandler({}))
 account = dict(username="smoke_test", password="Aa1!" + secrets.token_hex(16))
 
 
-def boot(work, first):
+def boot(work, first, previous_token=None):
     access = secrets.token_hex(32)
     env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR", "TEMP", "TMP") if k in os.environ}
     env["ARGUS_LOCAL_ACCESS"] = access
@@ -32,6 +32,7 @@ def boot(work, first):
         [str(res / "python/python.exe"), "-B", "-u", str(res / "serve.py")],
         cwd=work, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, creationflags=subprocess.CREATE_NO_WINDOW,
     )
+    issued_token = None
     try:
         ready = queue.Queue()
         threading.Thread(target=lambda: ready.put(proc.stdout.readline()), daemon=True).start()
@@ -54,11 +55,17 @@ def boot(work, first):
         assert api("health") == dict(status="ok", version=version, db="connected")
         if first:
             user = api("auth/register", dict(account, email="test@example.org"))
-        else:
-            user = api("auth/login", account)
-        headers["Authorization"] = "Bearer " + user["access_token"]
-        if first:
+            issued_token = user["access_token"]
+            headers["Authorization"] = "Bearer " + issued_token
             api("lab/snapshots", dict(project="demo", files=[dict(path="a.py", content="def check(): return 1")]))
+        else:
+            # Verify cached JWT token from the previous process boot remains valid after restart!
+            assert previous_token, "Expected cached token from first boot"
+            headers["Authorization"] = "Bearer " + previous_token
+            me = api("auth/me")
+            assert me["username"] == account["username"]
+            ping = api("local-agent/ping")
+            assert ping["ok"] is True and ping["mode"] == "backend-local"
         project, = api("lab/snapshots")
         assert api("studio/graph", dict(folder=project["folder"]))["nodes"][0]["name"] == "check"
         item, = api("workspace/files")["items"]
@@ -66,7 +73,8 @@ def boot(work, first):
         if args.ui and not first:
             from verify_ui import verify_workspace
 
-            verify_workspace(base, access, user["access_token"])
+            verify_workspace(base, access, previous_token)
+        return issued_token
     finally:
         proc.stdin.close()
         try:
@@ -79,6 +87,6 @@ def boot(work, first):
 
 
 with tempfile.TemporaryDirectory(prefix="Argus desktop ") as folder:
-    boot(folder, True)
-    boot(folder, False)
-print("Desktop", version, "passed readiness, access control, import, graph, login and persistence checks.")
+    first_token = boot(folder, True)
+    boot(folder, False, previous_token=first_token)
+print("Desktop", version, "passed readiness, access control, import, graph, cached-login restart, local-agent and persistence checks.")

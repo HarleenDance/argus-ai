@@ -80,10 +80,10 @@ def server_ready(e2e_config: E2EConfig, http_client: httpx.Client) -> str:
     except ValueError as exc:
         pytest.fail(f"GET /health did not return valid JSON: {resp.text!r} ({exc})")
 
-    if payload != {"status": "ok", "version": "0.23.0"}:
+    if payload.get("status") != "ok" or not payload.get("version"):
         pytest.fail(
             f"GET /health returned unexpected payload {payload!r}; "
-            "expected {'status': 'ok', 'version': '0.23.0'}."
+            "expected {'status': 'ok', 'version': '<semver>'}."
         )
     return e2e_config.base_url
 

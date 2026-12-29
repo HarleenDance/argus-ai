@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   Bot,
@@ -8,23 +8,30 @@ import {
   Loader2,
   MessageSquare,
   MessageSquarePlus,
-  Mic,
   Paperclip,
-  Send,
+  Settings,
+  Sparkles,
   Trash2,
-  Wand2,
   X,
 } from 'lucide-react';
 import { useView } from '../contexts/ViewContext';
 import InstructionPicker from '../components/chat/InstructionPicker';
-import { agentsApi, ApiError, chatApi } from '../lib/api';
+import { AiAvatarBadge } from '../components/chat/AiAvatarBadge';
+import { AiThinkingCard } from '../components/chat/AiThinkingCard';
+import { CreateAgentModal } from '../components/chat/CreateAgentModal';
+import { ModernChatComposer } from '../components/chat/ModernChatComposer';
+import { RichMarkdownView } from '../components/chat/RichMarkdownView';
+import { useAiIdentity } from '../lib/aiIdentity';
+import { agentsApi, ApiError, chatApi, llmProvidersApi } from '../lib/api';
 import { formatRelativeTime } from '../lib/utils';
 import type {
   AgentItem,
+  ChatMessage,
   ChatMessageAttachment,
   ChatSendAttachment,
   ChatSessionDetail,
   ChatSessionSummary,
+  LLMProvider,
 } from '../types';
 
 const CONTEXT_META: Record<string, { label: string; className: string; icon: React.FC<{ className?: string }> }> = {
@@ -45,57 +52,11 @@ const CONTEXT_META: Record<string, { label: string; className: string; icon: Rea
   },
 };
 
-const MAX_ATTACHMENTS = 4;
-const MAX_TEXT_CHARS = 20000;
-const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
-const TEXT_FILE_EXTENSIONS = [
-  '.md', '.txt', '.py', '.js', '.ts', '.tsx', '.jsx', '.json', '.csv', '.yaml', '.yml',
-  '.xml', '.html', '.css', '.sql', '.sh', '.ini', '.toml', '.log', '.java', '.go', '.rs', '.c', '.cpp',
-];
-
-const isImageFile = (file: File): boolean => file.type.startsWith('image/');
-const isTextFile = (file: File): boolean => {
-  if (file.type.startsWith('text/')) return true;
-  const lower = file.name.toLowerCase();
-  return TEXT_FILE_EXTENSIONS.some((ext) => lower.endsWith(ext));
-};
-
 const SOURCE_LABEL: Record<string, string> = {
   preset: '预置',
   custom: '自定义',
   market: '市场',
 };
-
-interface SpeechRecognitionLike {
-  lang: string;
-  interimResults: boolean;
-  continuous: boolean;
-  start: () => void;
-  stop: () => void;
-  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onerror: ((event: { error: string }) => void) | null;
-  onend: (() => void) | null;
-}
-
-function getSpeechRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
-  if (typeof window === 'undefined') return null;
-  const w = window as unknown as Record<string, unknown>;
-  const ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
-  return typeof ctor === 'function' ? (ctor as new () => SpeechRecognitionLike) : null;
-}
-
-function readFileAs(file: File, mode: 'text' | 'dataurl'): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result ?? ''));
-    reader.onerror = () => reject(new Error(`读取文件「${file.name}」失败`));
-    if (mode === 'text') {
-      reader.readAsText(file);
-    } else {
-      reader.readAsDataURL(file);
-    }
-  });
-}
 
 function formatFileSize(bytes: number): string {
   if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)}MB`;
@@ -105,6 +66,7 @@ function formatFileSize(bytes: number): string {
 
 export const ChatPage: React.FC = () => {
   const { view } = useView();
+  const aiIdentity = useAiIdentity();
   const { sessionId } = useParams<{ sessionId: string }>();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -116,8 +78,46 @@ export const ChatPage: React.FC = () => {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Model selector bound to /api/llm-providers
+  const [providers, setProviders] = useState<LLMProvider[]>([]);
+  const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null);
+  const [activeModel, setActiveModel] = useState<string | null>(null);
+  const [switchingProvider, setSwitchingProvider] = useState(false);
+  const [smartCreateOpen, setSmartCreateOpen] = useState(false);
+
   // v0.26.0 @codebase 全库检索开关（localStorage 持久化，缺省关）
   const [codebaseOn, setCodebaseOn] = useState(() => localStorage.getItem('argus-codebase-chat') === 'on');
+
+  useEffect(() => {
+    void Promise.all([
+      llmProvidersApi.active(view).catch(() => null),
+      llmProvidersApi.list(view).catch(() => null),
+    ]).then(([act, list]) => {
+      if (act?.model) setActiveModel(act.model);
+      if (list?.items) {
+        setProviders(list.items);
+        const cur = list.items.find((p) => p.is_active);
+        if (cur) {
+          setSelectedProviderId(cur.id);
+          setActiveModel(cur.model);
+        }
+      }
+    });
+  }, [view]);
+
+  const handleSelectProvider = async (provider: LLMProvider) => {
+    setSelectedProviderId(provider.id);
+    setActiveModel(provider.model);
+    setSwitchingProvider(true);
+    try {
+      await llmProvidersApi.activate(view, provider.id);
+      setProviders((prev) => prev.map((p) => ({ ...p, is_active: p.id === provider.id })));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '切换模型失败');
+    } finally {
+      setSwitchingProvider(false);
+    }
+  };
 
   const handleToggleCodebase = () => {
     setCodebaseOn((prev) => {
@@ -137,17 +137,12 @@ export const ChatPage: React.FC = () => {
   const [creatingAgent, setCreatingAgent] = useState(false);
   const [togglingAgentId, setTogglingAgentId] = useState<string | null>(null);
 
-  // Multimodal attachments + voice input
+  // Multimodal attachments (handled by ModernChatComposer)
   const [pendingAttachments, setPendingAttachments] = useState<ChatSendAttachment[]>([]);
-  const [listening, setListening] = useState(false);
 
   const threadBottomRef = useRef<HTMLDivElement | null>(null);
   const autoBindHandledRef = useRef(false);
   const agentParamHandledRef = useRef(false);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-
-  const speechSupported = useMemo(() => getSpeechRecognitionCtor() !== null, []);
 
   const loadSessions = useCallback(async () => {
     setSessionsLoading(true);
@@ -295,137 +290,65 @@ export const ChatPage: React.FC = () => {
     }
   };
 
-  const handleFiles = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    const list = Array.from(files);
-    if (pendingAttachments.length + list.length > MAX_ATTACHMENTS) {
-      setError(`最多携带 ${MAX_ATTACHMENTS} 个附件`);
-      return;
-    }
-    const next: ChatSendAttachment[] = [];
-    for (const file of list) {
-      if (isImageFile(file)) {
-        if (file.size > MAX_IMAGE_BYTES) {
-          setError(`图片「${file.name}」超过 4MB 上限`);
-          continue;
-        }
-        try {
-          const dataUrl = await readFileAs(file, 'dataurl');
-          next.push({
-            filename: file.name,
-            mime_type: file.type,
-            size: file.size,
-            data_base64: dataUrl.split(',')[1] ?? '',
-          });
-        } catch (err) {
-          setError(err instanceof Error ? err.message : '读取图片失败');
-        }
-      } else if (isTextFile(file)) {
-        try {
-          const text = await readFileAs(file, 'text');
-          if (text.length > MAX_TEXT_CHARS) {
-            setError(`文件「${file.name}」文本超过 ${MAX_TEXT_CHARS} 字符，已截断`);
-          }
-          next.push({
-            filename: file.name,
-            mime_type: file.type || 'text/plain',
-            size: file.size,
-            text: text.slice(0, MAX_TEXT_CHARS),
-          });
-        } catch (err) {
-          setError(err instanceof Error ? err.message : '读取文件失败');
-        }
-      } else {
-        setError(`暂不支持「${file.name}」：请上传图片或文本类文件`);
-      }
-    }
-    if (next.length > 0) {
-      setPendingAttachments((prev) => [...prev, ...next].slice(0, MAX_ATTACHMENTS));
-    }
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
-  };
-
-  const removeAttachment = (index: number) => {
-    setPendingAttachments((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  const toggleVoice = () => {
-    const Ctor = getSpeechRecognitionCtor();
-    if (!Ctor) {
-      setError('当前浏览器不支持语音识别，推荐使用 Chrome / Edge');
-      return;
-    }
-    if (listening) {
-      recognitionRef.current?.stop();
-      return;
-    }
-    const recognition = new Ctor();
-    recognition.lang = 'zh-CN';
-    recognition.interimResults = false;
-    recognition.continuous = false;
-    recognition.onresult = (event) => {
-      let transcript = '';
-      for (let i = 0; i < event.results.length; i += 1) {
-        transcript += event.results[i][0].transcript;
-      }
-      transcript = transcript.trim();
-      if (transcript) {
-        setInput((prev) => (prev ? `${prev}${prev.endsWith(' ') ? '' : ' '}${transcript}` : transcript));
-      }
-    };
-    recognition.onerror = (event) => {
-      setError(`语音识别失败：${event.error}`);
-      setListening(false);
-    };
-    recognition.onend = () => setListening(false);
-    recognitionRef.current = recognition;
-    setListening(true);
-    try {
-      recognition.start();
-    } catch {
-      setListening(false);
-    }
-  };
-
-  useEffect(() => {
-    return () => {
-      recognitionRef.current?.stop();
-    };
-  }, []);
-
   const handleSend = async () => {
     const content = input.trim();
-    if (!content || !session || sending) return;
     const attachments = pendingAttachments;
+    if ((!content && attachments.length === 0) || !session || sending) return;
+    const effectiveText = content || `请分析我上传的 ${attachments.length} 个附件`;
+    const optimisticId = `optimistic-${Date.now()}`;
+    const optimisticMsg: ChatMessage = {
+      id: optimisticId,
+      session_id: session.id,
+      role: 'user',
+      content: effectiveText,
+      attachments: attachments.map((a) => ({
+        filename: a.filename,
+        mime_type: a.mime_type,
+        size: a.size,
+      })),
+      agent_key: selectedAgentKey || undefined,
+      created_at: new Date().toISOString(),
+    };
     setSending(true);
     setError(null);
     setInput('');
     setPendingAttachments([]);
+    setSession((prev) =>
+      prev ? { ...prev, messages: [...prev.messages, optimisticMsg] } : prev,
+    );
     try {
       const res = await chatApi.sendMessage(
         view,
         session.id,
-        content,
+        effectiveText,
         undefined,
         false,
         undefined,
         selectedAgentKey || undefined,
         attachments.length > 0 ? attachments : undefined,
         codebaseOn,
+        selectedProviderId,
       );
       setSession((prev) =>
         prev
           ? {
               ...prev,
-              messages: [...prev.messages, res.user_message, res.assistant_message],
+              messages: [
+                ...prev.messages.filter((m) => m.id !== optimisticId),
+                res.user_message,
+                res.assistant_message,
+              ],
               title: res.session_title,
             }
           : prev,
       );
       void loadSessions();
     } catch (err) {
+      setSession((prev) =>
+        prev
+          ? { ...prev, messages: prev.messages.filter((m) => m.id !== optimisticId) }
+          : prev,
+      );
       setError(err instanceof ApiError ? err.message : '发送消息失败');
       setInput(content);
       setPendingAttachments(attachments);
@@ -501,7 +424,7 @@ export const ChatPage: React.FC = () => {
           >
             <Paperclip className="h-2.5 w-2.5 shrink-0" />
             <span className="truncate">
-              {att.filename} · {formatFileSize(att.size)}
+              [附件] {att.filename} · {formatFileSize(att.size)}
             </span>
           </span>
         ))}
@@ -604,220 +527,216 @@ export const ChatPage: React.FC = () => {
           {session ? (
             <>
               <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3 dark:border-zinc-800">
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-semibold text-slate-900 dark:text-zinc-50">
-                    {session.title}
-                  </div>
-                  <span
-                    className={`mt-1 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] ${contextMeta?.className}`}
-                  >
-                    <ContextIcon className="h-3 w-3" />
-                    {contextMeta?.label}
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-                {session.messages.length === 0 && (
-                  <div className="flex h-full flex-col items-center justify-center gap-2 text-xs text-slate-400 dark:text-zinc-500">
-                    <Wand2 className="h-5 w-5" />
-                    <span>向 AI 助手提问，例如「帮我分析这个审查报告的关键问题」</span>
-                  </div>
-                )}
-                {session.messages.map((message) => (
-                  <div
-                    key={message.id}
-                    data-testid={`chat-message-${message.role}`}
-                    className={[
-                      'flex',
-                      message.role === 'user' ? 'justify-end' : 'justify-start',
-                    ].join(' ')}
-                  >
-                    <div
-                      className={[
-                        'max-w-[85%] rounded-2xl px-4 py-2.5 text-xs leading-relaxed whitespace-pre-wrap break-words',
-                        message.role === 'user'
-                          ? 'rounded-br-md bg-indigo-600 text-white'
-                          : 'rounded-bl-md bg-slate-100 text-slate-800 dark:bg-zinc-800 dark:text-zinc-200',
-                      ].join(' ')}
-                    >
-                      {message.content}
-                      {message.role === 'user' && renderAttachmentChips(message.attachments)}
-                      {message.role === 'user' && message.agent_key && (
-                        <div className="mt-1">
-                          <span className="rounded bg-white/20 px-1.5 py-0.5 text-[10px]">
-                            {agentNameByKey.get(message.agent_key) ?? `Agent ${message.agent_key.slice(0, 8)}`}
-                          </span>
-                        </div>
-                      )}
-                      {message.role === 'assistant' && (
-                        <div className="mt-1.5 flex items-center gap-2 text-[10px] opacity-60">
-                          <span className="font-mono">{message.model_used || 'unknown-model'}</span>
-                          {message.is_fallback && (
-                            <span className="rounded bg-amber-500/15 px-1 py-0.5 text-amber-600 dark:text-amber-400">
-                              降级回复
-                            </span>
-                          )}
-                          {message.latency_ms ? <span>{message.latency_ms} ms</span> : null}
-                        </div>
-                      )}
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <AiAvatarBadge identity={aiIdentity} size="sm" />
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold text-slate-900 dark:text-zinc-50">
+                      {session.title}
                     </div>
-                  </div>
-                ))}
-                {sending && (
-                  <div className="flex justify-start">
-                    <div className="flex items-center gap-2 rounded-2xl rounded-bl-md bg-slate-100 px-4 py-2.5 text-xs text-slate-500 dark:bg-zinc-800 dark:text-zinc-400">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      {selectedAgent ? `${selectedAgent.name} 正在思考...` : 'AI 正在思考...'}
-                    </div>
-                  </div>
-                )}
-                <div ref={threadBottomRef} />
-              </div>
-
-              {/* Composer */}
-              <div className="border-t border-slate-200 p-4 dark:border-zinc-800">
-                {/* Pending attachments */}
-                {pendingAttachments.length > 0 && (
-                  <div className="mb-2 flex flex-wrap gap-1.5" data-testid="chat-attachment-chips">
-                    {pendingAttachments.map((att, index) => (
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                       <span
-                        key={`${att.filename}-${index}`}
-                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                        className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] ${contextMeta?.className}`}
                       >
-                        <Paperclip className="h-3 w-3 shrink-0" />
-                        <span className="max-w-[160px] truncate">
-                          {att.filename} · {formatFileSize(att.size)}
-                          {att.data_base64 ? ' · 图片' : ''}
-                        </span>
-                        <button
-                          type="button"
-                          aria-label={`移除附件 ${att.filename}`}
-                          onClick={() => removeAttachment(index)}
-                          className="text-slate-400 transition-colors hover:text-rose-500 dark:text-zinc-500"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
+                        <ContextIcon className="h-3 w-3" />
+                        {contextMeta?.label}
                       </span>
-                    ))}
+                      <Link
+                        to="/settings"
+                        className="inline-flex items-center gap-1 text-[10.5px] text-slate-400 hover:text-indigo-500 dark:text-zinc-500"
+                        title="在个人设置中修改 AI 名称与头像"
+                      >
+                        <Settings className="h-3 w-3" />
+                        自定义 {aiIdentity.name}
+                      </Link>
+                    </div>
                   </div>
-                )}
-
-                {/* Toolbar: agent selector + attach + voice */}
-                <div className="mb-2 flex flex-wrap items-center gap-2">
-                  <div className="inline-flex items-center gap-1.5">
-                    <Bot className="h-3.5 w-3.5 text-slate-400 dark:text-zinc-500" />
-                    <select
-                      data-testid="chat-agent-select"
-                      value={selectedAgentKey}
-                      onChange={(e) => setSelectedAgentKey(e.target.value)}
-                      className="max-w-[220px] rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-700 focus:border-indigo-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
-                      title="选择接管本轮对话的智能体（人设 + 工具集）"
-                    >
-                      <option value="">默认助手</option>
-                      {agents.map((agent) => (
-                        <option key={agent.key} value={agent.key}>
-                          {agent.icon} {agent.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSmartCreateOpen(true)}
+                    data-testid="chat-smart-create-agent-btn"
+                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 text-[11px] font-medium text-emerald-700 transition-colors hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/20"
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    创建智能体
+                  </button>
                   <button
                     type="button"
                     onClick={() => void openAgentDialog()}
                     data-testid="chat-agent-manage-btn"
-                    className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] text-slate-600 transition-colors hover:border-indigo-300 hover:text-indigo-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-indigo-500/50"
+                    className="shrink-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-600 transition-colors hover:border-indigo-300 hover:text-indigo-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-indigo-500/50"
                   >
                     智能体平台
                   </button>
-                  <div className="flex items-center gap-1">
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      multiple
-                      accept="image/*,.md,.txt,.py,.js,.ts,.tsx,.jsx,.json,.csv,.yaml,.yml,.xml,.html,.css,.sql,.sh,.ini,.toml,.log,.java,.go,.rs,.c,.cpp,text/*"
-                      className="hidden"
-                      onChange={(e) => void handleFiles(e.target.files)}
-                    />
-                    <button
-                      type="button"
-                      data-testid="chat-codebase-toggle"
-                      onClick={handleToggleCodebase}
-                      title="@codebase 全库检索：发送时自动检索你的工作区文件注入上下文；在消息里写 @codebase 也可临时启用"
-                      className={[
-                        'inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition-colors',
-                        codebaseOn
-                          ? 'border-sky-300 bg-sky-50 text-sky-700 dark:border-sky-500/40 dark:bg-sky-500/10 dark:text-sky-400'
-                          : 'border-slate-200 bg-white text-slate-500 hover:border-indigo-300 hover:text-indigo-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-indigo-500/50',
-                      ].join(' ')}
-                    >
-                      <Database className="h-3.5 w-3.5" />
-                      <span>@codebase</span>
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="chat-attach-btn"
-                      onClick={() => fileInputRef.current?.click()}
-                      disabled={pendingAttachments.length >= MAX_ATTACHMENTS}
-                      title={`上传附件（图片/文本，最多 ${MAX_ATTACHMENTS} 个）：图片走多模态，文本作为上下文`}
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:border-indigo-300 hover:text-indigo-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-indigo-500/50"
-                    >
-                      <Paperclip className="h-4 w-4" />
-                    </button>
-                    <InstructionPicker
-                      onInsert={(content) =>
-                        setInput((prev) => (prev.trim() ? `${prev}\n${content}` : content))
-                      }
-                      buttonClassName="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:border-violet-300 hover:text-violet-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-violet-500/50"
-                    />
-                    <button
-                      type="button"
-                      data-testid="chat-voice-btn"
-                      onClick={toggleVoice}
-                      title={speechSupported ? '语音输入：点击开始识别，再次点击结束' : '当前浏览器不支持语音识别'}
-                      className={[
-                        'inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors',
-                        listening
-                          ? 'animate-pulse border-rose-300 bg-rose-50 text-rose-600 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-400'
-                          : 'border-slate-200 bg-white text-slate-500 hover:border-indigo-300 hover:text-indigo-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-indigo-500/50',
-                      ].join(' ')}
-                    >
-                      <Mic className="h-4 w-4" />
-                    </button>
-                  </div>
-                  {selectedAgent && (
-                    <span className="max-w-[280px] truncate text-[11px] text-slate-400 dark:text-zinc-500" title={selectedAgent.description}>
-                      {selectedAgent.description}
-                    </span>
-                  )}
                 </div>
+              </div>
 
-                <div className="flex items-end gap-2">
-                  <textarea
-                    data-testid="chat-input"
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey) {
-                        e.preventDefault();
-                        void handleSend();
-                      }
-                    }}
-                    rows={2}
-                    maxLength={8000}
-                    placeholder="输入消息，Enter 发送，Shift+Enter 换行"
-                    className="flex-1 resize-none rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:placeholder:text-zinc-500"
+              <div className="argus-slim-scroll flex-1 space-y-4 overflow-y-auto px-5 py-4">
+                {session.messages.length === 0 && !sending && (
+                  <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-xs text-slate-400 dark:text-zinc-500">
+                    <AiAvatarBadge identity={aiIdentity} size="md" pulsing />
+                    <div>
+                      <p className="text-sm font-semibold text-slate-700 dark:text-zinc-200">
+                        你好，我是 {aiIdentity.name}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-400 dark:text-zinc-500">
+                        支持多模态图片/代码附件、语音转文字与模型一键切换，随时向我提问
+                      </p>
+                    </div>
+                  </div>
+                )}
+                {session.messages.map((message) => {
+                  // Right side = Personal user message (clean single standalone bubble)
+                  if (message.role === 'user') {
+                    const cleanUserText = (message.content || '').replace(/\n\n\[附件\]\s.*$/, '').trim();
+                    return (
+                      <div
+                        key={message.id}
+                        data-testid="chat-message-user"
+                        className="flex justify-end"
+                      >
+                        <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-gradient-to-br from-indigo-600 to-blue-600 px-4 py-2.5 text-[13px] leading-relaxed text-white shadow-sm">
+                          <div className="whitespace-pre-wrap break-words">{cleanUserText}</div>
+                          {renderAttachmentChips(message.attachments)}
+                          {message.agent_key && (
+                            <div className="mt-1.5">
+                              <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px]">
+                                {agentNameByKey.get(message.agent_key) ?? `Agent ${message.agent_key.slice(0, 8)}`}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }
+
+                  // Left side = AI generated message (Avatar + Custom AI Name + Beautified Markdown)
+                  const speakerName =
+                    (message.agent_key && agentNameByKey.get(message.agent_key)) || aiIdentity.name;
+                  return (
+                    <div
+                      key={message.id}
+                      data-testid={`chat-message-${message.role}`}
+                      className="flex items-start gap-2.5"
+                    >
+                      <AiAvatarBadge identity={aiIdentity} size="md" />
+                      <div className="min-w-0 max-w-[85%] flex-1">
+                        <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-semibold text-slate-800 dark:text-zinc-100">
+                            {speakerName}
+                          </span>
+                          {message.model_used && (
+                            <span className="rounded-full border border-slate-200/80 bg-slate-100/80 px-1.5 py-0.5 font-mono text-[10px] text-slate-500 dark:border-zinc-700/80 dark:bg-zinc-800/80 dark:text-zinc-400">
+                              {message.model_used}
+                            </span>
+                          )}
+                          {message.is_fallback && (
+                            <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                              降级回复
+                            </span>
+                          )}
+                          {message.latency_ms ? (
+                            <span className="font-mono text-[10px] text-slate-400 dark:text-zinc-500">
+                              {(message.latency_ms / 1000).toFixed(1)}s
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="rounded-2xl rounded-tl-sm border border-slate-200/85 bg-slate-50/85 px-4 py-3 text-slate-800 shadow-xs dark:border-zinc-800 dark:bg-[#1b1d26] dark:text-zinc-200">
+                          <RichMarkdownView content={message.content} />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+                {sending && (
+                  <AiThinkingCard
+                    identity={
+                      selectedAgent
+                        ? { ...aiIdentity, name: selectedAgent.name }
+                        : aiIdentity
+                    }
+                    modelLabel={
+                      providers.find((p) => p.id === selectedProviderId)?.model || activeModel
+                    }
+                    contextBadges={[
+                      ...(codebaseOn ? ['@codebase 代码库检索'] : []),
+                      ...(selectedAgent ? [`智能体 · ${selectedAgent.name}`] : []),
+                      ...(contextMeta ? [contextMeta.label] : []),
+                    ]}
                   />
-                  <button
-                    type="button"
-                    data-testid="chat-send-btn"
-                    onClick={() => void handleSend()}
-                    disabled={!input.trim() || sending}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600 text-white transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-indigo-500 dark:hover:bg-indigo-400"
-                  >
-                    <Send className="h-4 w-4" />
-                  </button>
-                </div>
+                )}
+                <div ref={threadBottomRef} />
+              </div>
+
+              {/* Modern Sleek Floating Composer (Reference Image 2) */}
+              <div className="border-t border-slate-200/80 p-3.5 dark:border-zinc-800">
+                <ModernChatComposer
+                  value={input}
+                  onChange={setInput}
+                  onSend={() => void handleSend()}
+                  sending={sending}
+                  view={view}
+                  inputTestId="chat-input"
+                  sendTestId="chat-send-btn"
+                  attachTestId="chat-attach-btn"
+                  voiceTestId="chat-voice-btn"
+                  modelTestId="chat-model-select"
+                  attachmentsTrayTestId="chat-attachment-chips"
+                  attachments={pendingAttachments}
+                  onAttachmentsChange={setPendingAttachments}
+                  onAttachmentError={(msg) => setError(msg)}
+                  providers={providers}
+                  selectedProviderId={selectedProviderId}
+                  fallbackModelLabel={activeModel}
+                  onSelectProvider={(p) => void handleSelectProvider(p)}
+                  switchingProvider={switchingProvider}
+                  placeholder="输入消息，Enter 发送，Shift+Enter 换行（支持粘贴图片、上传代码与语音转文字）..."
+                  leftExtras={
+                    <>
+                      <button
+                        type="button"
+                        data-testid="chat-codebase-toggle"
+                        onClick={handleToggleCodebase}
+                        title="@codebase 全库检索：发送时自动检索你的工作区文件注入上下文"
+                        className={[
+                          'inline-flex h-7 items-center gap-1 rounded-full px-2 text-[11px] font-medium transition-colors',
+                          codebaseOn
+                            ? 'bg-sky-500/15 text-sky-700 ring-1 ring-sky-400/40 dark:text-sky-300'
+                            : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200',
+                        ].join(' ')}
+                      >
+                        <Database className="h-3.5 w-3.5" />
+                        <span>@codebase</span>
+                      </button>
+                      <InstructionPicker
+                        onInsert={(content) =>
+                          setInput((prev) => (prev.trim() ? `${prev}\n${content}` : content))
+                        }
+                        buttonClassName="inline-flex h-7 w-7 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-violet-600 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-violet-400"
+                      />
+                    </>
+                  }
+                  rightControls={
+                    <div className="inline-flex items-center gap-1">
+                      <Bot className="hidden h-3.5 w-3.5 text-slate-400 sm:inline dark:text-zinc-500" />
+                      <select
+                        data-testid="chat-agent-select"
+                        value={selectedAgentKey}
+                        onChange={(e) => setSelectedAgentKey(e.target.value)}
+                        className="max-w-[130px] rounded-full border border-transparent bg-slate-100/80 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-200/70 focus:border-indigo-400 focus:outline-none dark:bg-zinc-800/80 dark:text-zinc-200"
+                        title="选择接管本轮对话的智能体（人设 + 工具集）"
+                      >
+                        <option value="">默认助手</option>
+                        {agents.map((agent) => (
+                          <option key={agent.key} value={agent.key}>
+                            {agent.icon} {agent.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  }
+                />
               </div>
             </>
           ) : threadLoading ? (
@@ -989,6 +908,18 @@ export const ChatPage: React.FC = () => {
           </div>
         </div>
       )}
+      <CreateAgentModal
+        open={smartCreateOpen}
+        view={view}
+        selectedProviderId={selectedProviderId}
+        onClose={() => setSmartCreateOpen(false)}
+        onCreated={(profile) => {
+          void loadAgents(false).then((items) => {
+            if (items) setAgents(items);
+            setSelectedAgentKey(profile.id);
+          });
+        }}
+      />
     </div>
   );
 };

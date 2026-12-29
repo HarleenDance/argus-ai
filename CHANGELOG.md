@@ -2,6 +2,12 @@
 
 [首页](README.md) · [GitHub 发布页](https://github.com/HarleenDance/argus-ai/releases) · [提交规范](CONTRIBUTING.md)
 
+## v0.60.0 · AI 工作区全面升级、零配置内嵌终端、30 天免登录与神经语音转写
+
+2026-12-28 · AI 工作区上线分组智能体选择器与 AI 智能生成弹窗、沙盒执行审批策略（手动审批 / 自动审批 / 完全访问）、左右分区对话气泡与代码变更高亮、悬浮极简滚动条、左右分屏编辑与 SFTP 文件抽屉。
+
+桌面端内置同源本地终端与 Git 执行引擎（无需手动启动 `local_agent.py`），支持 Windows DPAPI 30 天加密免登录缓存，并新增高精度神经语音转写接口（自动复用已配置 BYOK 模型，如智谱 `glm-asr-2512` / SiliconFlow `SenseVoiceSmall` / Groq & OpenAI Whisper）。配套发布 Windows x64 独立安装包与 5 分钟 1080p 全流程教程视频。
+
 ## v0.59.2 · 修复项目导入后 AI 工作区加载失败、布局与保存覆盖
 
 2026-12-27 · 修复本地快照与 GitHub 导入后工作区返回 500 的问题，已有项目无需重新导入。窄窗口能展开文件树与 AI 助手，保存和审查按钮不再被侧栏盖住。

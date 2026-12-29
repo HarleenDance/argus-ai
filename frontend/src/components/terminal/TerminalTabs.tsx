@@ -2,10 +2,11 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import { Loader2, RotateCw, X } from 'lucide-react';
+import { Activity, FolderOpen, Loader2, RotateCw, Sparkles, X } from 'lucide-react';
 import { buildTerminalWsUrl, terminalsApi } from '../../lib/api';
 import { TerminalHost } from '../../types';
 import { useView } from '../../contexts/ViewContext';
+import { SftpDrawer } from './SftpDrawer';
 
 export interface TerminalTab {
   key: string;
@@ -60,12 +61,53 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({ tab, active, outbox
   const fitRef = useRef<FitAddon | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const lineRef = useRef('');
+  const lastSizeRef = useRef<{ cols: number; rows: number }>({ cols: 0, rows: 0 });
+  const resizeTimerRef = useRef<number | null>(null);
+  const pendingOutputRef = useRef<string>('');
+  const flushRafRef = useRef<number | null>(null);
+  const heartbeatTimerRef = useRef<number | null>(null);
+  const missedPongsRef = useRef<number>(0);
 
   // Completion UI state + refs mirrored for the raw key handler.
   const [connState, setConnState] = useState<ConnState>('connecting');
   const [suggestions, setSuggestions] = useState<string[] | null>(null);
   const [suggestIndex, setSuggestIndex] = useState(0);
   const [suggestLoading, setSuggestLoading] = useState(false);
+  const [sftpOpen, setSftpOpen] = useState(false);
+  const [metricsOpen, setMetricsOpen] = useState(false);
+  const [metricsLoading, setMetricsLoading] = useState(false);
+  const [metrics, setMetrics] = useState<{
+    ok: boolean;
+    detail: string;
+    cpu_pct: number | null;
+    mem_used_mb: number | null;
+    mem_total_mb: number | null;
+    mem_pct: number | null;
+    disk_pct: number | null;
+    load_avg: string;
+    uptime: string;
+  } | null>(null);
+
+  const loadMetrics = useCallback(async () => {
+    setMetricsLoading(true);
+    try {
+      const res = await terminalsApi.hostMetrics(view, tab.host.id);
+      setMetrics(res);
+    } catch {
+      setMetrics(null);
+    } finally {
+      setMetricsLoading(false);
+    }
+  }, [view, tab.host.id]);
+
+  useEffect(() => {
+    if (!metricsOpen || !active) return;
+    void loadMetrics();
+    const timer = window.setInterval(() => {
+      void loadMetrics();
+    }, 10_000);
+    return () => window.clearInterval(timer);
+  }, [metricsOpen, active, loadMetrics]);
   const suggestionsRef = useRef<string[]>([]);
   const suggestIndexRef = useRef(0);
   const suggestLoadingRef = useRef(false);
@@ -78,7 +120,33 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({ tab, active, outbox
     termRef.current?.writeln(text);
   }, []);
 
-  const fitAndResize = useCallback(() => {
+  const flushOutputBuffer = useCallback(() => {
+    flushRafRef.current = null;
+    const chunk = pendingOutputRef.current;
+    if (!chunk) return;
+    pendingOutputRef.current = '';
+    termRef.current?.write(chunk);
+  }, []);
+
+  const enqueueOutput = useCallback(
+    (data: string) => {
+      if (!data) return;
+      pendingOutputRef.current += data;
+      // Flush immediately for tiny interactive echoes, or coalesce heavy bursts per animation frame
+      if (pendingOutputRef.current.length <= 64 && flushRafRef.current === null) {
+        const chunk = pendingOutputRef.current;
+        pendingOutputRef.current = '';
+        termRef.current?.write(chunk);
+        return;
+      }
+      if (flushRafRef.current === null) {
+        flushRafRef.current = window.requestAnimationFrame(flushOutputBuffer);
+      }
+    },
+    [flushOutputBuffer],
+  );
+
+  const fitAndResize = useCallback((forceSend = false) => {
     const term = termRef.current;
     const fit = fitRef.current;
     if (!term || !fit) return;
@@ -87,11 +155,27 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({ tab, active, outbox
     } catch {
       return;
     }
+    const cols = term.cols;
+    const rows = term.rows;
+    if (!forceSend && lastSizeRef.current.cols === cols && lastSizeRef.current.rows === rows) {
+      return;
+    }
+    lastSizeRef.current = { cols, rows };
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
+      ws.send(JSON.stringify({ type: 'resize', cols, rows }));
     }
   }, []);
+
+  const scheduleFitAndResize = useCallback(() => {
+    if (resizeTimerRef.current !== null) {
+      window.clearTimeout(resizeTimerRef.current);
+    }
+    resizeTimerRef.current = window.setTimeout(() => {
+      resizeTimerRef.current = null;
+      fitAndResize(false);
+    }, 120);
+  }, [fitAndResize]);
 
   const sendInput = useCallback((data: string) => {
     const ws = wsRef.current;
@@ -188,16 +272,39 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({ tab, active, outbox
 
     term.attachCustomKeyEventHandler((event) => {
       if (event.type !== 'keydown') return true;
-      if (event.key === 'Tab') {
-        if (suggestionsRef.current.length > 0) {
+      // Windows-friendly Ctrl+C (copy when selection exists, else SIGINT) & Ctrl+V (paste)
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey) {
+        const lower = event.key.toLowerCase();
+        if (lower === 'c' && term.hasSelection()) {
+          const sel = term.getSelection();
+          if (sel) void navigator.clipboard?.writeText(sel).catch(() => {});
+          term.clearSelection();
+          return false;
+        }
+        if (lower === 'v') {
+          void navigator.clipboard
+            ?.readText()
+            .then((text) => {
+              if (text) sendInput(text);
+            })
+            .catch(() => {});
+          return false;
+        }
+        // Ctrl+Space triggers AI Smart Completion (never hijack native Shell Tab!)
+        if (event.code === 'Space' || event.key === ' ') {
+          if (!suggestLoadingRef.current) {
+            void requestSuggestionsRef.current();
+          }
+          return false;
+        }
+      }
+      // Only intercept Tab / Arrows / Esc while the AI suggestion popup is actively open
+      if (suggestionsRef.current.length > 0) {
+        if (event.key === 'Tab' || event.key === 'Enter') {
           const picked = suggestionsRef.current[suggestIndexRef.current];
           if (picked) insertSuggestionRef.current(picked);
-        } else if (!suggestLoadingRef.current) {
-          void requestSuggestionsRef.current();
+          return false;
         }
-        return false;
-      }
-      if (suggestionsRef.current.length > 0) {
         if (event.key === 'ArrowUp') {
           setSuggestIndex((i) => Math.max(0, i - 1));
           return false;
@@ -217,13 +324,16 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({ tab, active, outbox
 
     const observer = new ResizeObserver(() => {
       if (containerRef.current && containerRef.current.offsetParent !== null) {
-        fitAndResize();
+        scheduleFitAndResize();
       }
     });
     observer.observe(containerRef.current!);
 
     return () => {
       observer.disconnect();
+      if (resizeTimerRef.current !== null) window.clearTimeout(resizeTimerRef.current);
+      if (flushRafRef.current !== null) window.cancelAnimationFrame(flushRafRef.current);
+      if (heartbeatTimerRef.current !== null) window.clearInterval(heartbeatTimerRef.current);
       try {
         wsRef.current?.close();
       } catch {
@@ -256,28 +366,47 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({ tab, active, outbox
       writeLine('会话已失效，请重新登录后再打开终端。');
       return;
     }
+    if (heartbeatTimerRef.current !== null) {
+      window.clearInterval(heartbeatTimerRef.current);
+      heartbeatTimerRef.current = null;
+    }
+    missedPongsRef.current = 0;
+    lastSizeRef.current = { cols: 0, rows: 0 };
     const ws = new WebSocket(url);
     wsRef.current = ws;
     ws.onopen = () => {
       setConnState('open');
-      ws.send(
-        JSON.stringify({
-          type: 'resize',
-          cols: termRef.current?.cols ?? 80,
-          rows: termRef.current?.rows ?? 24,
-        }),
-      );
-      fitAndResize();
+      fitAndResize(true);
+      heartbeatTimerRef.current = window.setInterval(() => {
+        if (ws.readyState !== WebSocket.OPEN) return;
+        missedPongsRef.current += 1;
+        if (missedPongsRef.current >= 3) {
+          writeLine('\x1b[33m[Argus] 心跳超时，连接可能已断开，请点击右上角「重连」\x1b[0m');
+          setConnState('closed');
+          try {
+            ws.close();
+          } catch {
+            // ignore
+          }
+          return;
+        }
+        ws.send(JSON.stringify({ type: 'ping', ts: Date.now() }));
+      }, 20_000);
     };
     ws.onmessage = (event) => {
       try {
         const message = JSON.parse(event.data as string) as Record<string, unknown>;
         const type = String(message.type ?? '');
         if (type === 'output') {
-          termRef.current?.write(String(message.data ?? ''));
+          enqueueOutput(String(message.data ?? ''));
+        } else if (type === 'pong') {
+          missedPongsRef.current = 0;
+        } else if (type === 'status') {
+          writeLine(`\x1b[90m[Argus] ${String(message.message ?? '')}\x1b[0m`);
         } else if (type === 'session') {
+          missedPongsRef.current = 0;
           writeLine(
-            `\x1b[32m[Argus] SSH 会话已建立 → ${String(message.host ?? '')}\x1b[0m`,
+            `\x1b[32m[Argus] SSH 会话已建立 → ${String(message.host ?? '')}（原生 Tab 补全可用，Ctrl+Space 触发 AI 补全）\x1b[0m`,
           );
         } else if (type === 'closed') {
           setConnState('closed');
@@ -300,9 +429,13 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({ tab, active, outbox
       setConnState('error');
     };
     ws.onclose = () => {
+      if (heartbeatTimerRef.current !== null) {
+        window.clearInterval(heartbeatTimerRef.current);
+        heartbeatTimerRef.current = null;
+      }
       setConnState((prev) => (prev === 'error' ? 'error' : 'closed'));
     };
-  }, [tab.host.id, fitAndResize, writeLine]);
+  }, [tab.host.id, fitAndResize, enqueueOutput, writeLine]);
 
   useEffect(() => {
     connect();
@@ -349,16 +482,106 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({ tab, active, outbox
             {tab.host.username}@{tab.host.host}
           </span>
         </div>
-        <button
-          type="button"
-          onClick={connect}
-          className="inline-flex items-center gap-1 rounded-md border border-zinc-700 px-1.5 py-0.5 text-[10px] text-zinc-400 hover:bg-zinc-800"
-          title="重连"
-        >
-          <RotateCw className="h-3 w-3" />
-          <span>重连</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setMetricsOpen((v) => !v)}
+            data-testid={`terminal-metrics-toggle-${tab.key}`}
+            className={[
+              'inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] transition-colors',
+              metricsOpen
+                ? 'border-emerald-500 bg-emerald-500/20 text-emerald-200'
+                : 'border-zinc-700 text-zinc-300 hover:bg-zinc-800',
+            ].join(' ')}
+            title="开启/关闭服务器 CPU / 内存 / 磁盘实时监控条（类 FinalShell）"
+          >
+            <Activity className="h-3 w-3" />
+            <span>监控</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSftpOpen((v) => !v)}
+            data-testid={`terminal-sftp-toggle-${tab.key}`}
+            className={[
+              'inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] transition-colors',
+              sftpOpen
+                ? 'border-indigo-500 bg-indigo-500/20 text-indigo-200'
+                : 'border-zinc-700 text-zinc-300 hover:bg-zinc-800',
+            ].join(' ')}
+            title="打开/关闭 SFTP 可视化文件上传下载面板"
+          >
+            <FolderOpen className="h-3 w-3" />
+            <span>SFTP 文件</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void requestSuggestions()}
+            disabled={suggestLoading || connState !== 'open'}
+            className="inline-flex items-center gap-1 rounded-md border border-zinc-700 px-1.5 py-0.5 text-[10px] text-indigo-300 hover:bg-zinc-800 disabled:opacity-40"
+            title="AI 命令补全 (Ctrl+Space)"
+          >
+            <Sparkles className="h-3 w-3" />
+            <span>AI 补全</span>
+          </button>
+          <button
+            type="button"
+            onClick={connect}
+            className="inline-flex items-center gap-1 rounded-md border border-zinc-700 px-1.5 py-0.5 text-[10px] text-zinc-400 hover:bg-zinc-800"
+            title="重连"
+          >
+            <RotateCw className="h-3 w-3" />
+            <span>重连</span>
+          </button>
+        </div>
       </div>
+      {metricsOpen && (
+        <div
+          data-testid="terminal-metrics-bar"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 bg-[#12131a] px-3 py-1.5 font-mono text-[10px] text-zinc-300"
+        >
+          {metrics && metrics.ok ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <span>
+                CPU:{' '}
+                <strong className={metrics.cpu_pct !== null && metrics.cpu_pct > 80 ? 'text-rose-400' : 'text-emerald-400'}>
+                  {metrics.cpu_pct !== null ? `${metrics.cpu_pct}%` : '-'}
+                </strong>
+              </span>
+              <span>
+                MEM:{' '}
+                <strong className={metrics.mem_pct !== null && metrics.mem_pct > 85 ? 'text-rose-400' : 'text-sky-400'}>
+                  {metrics.mem_pct !== null ? `${metrics.mem_pct}%` : '-'}
+                </strong>
+                {metrics.mem_used_mb !== null && metrics.mem_total_mb !== null && (
+                  <span className="ml-1 text-zinc-500">
+                    ({metrics.mem_used_mb}/{metrics.mem_total_mb}MB)
+                  </span>
+                )}
+              </span>
+              <span>
+                DISK:{' '}
+                <strong className={metrics.disk_pct !== null && metrics.disk_pct > 85 ? 'text-amber-400' : 'text-indigo-300'}>
+                  {metrics.disk_pct !== null ? `${metrics.disk_pct}%` : '-'}
+                </strong>
+              </span>
+              {metrics.load_avg && <span className="text-zinc-400">LOAD: {metrics.load_avg}</span>}
+              {metrics.uptime && <span className="hidden text-zinc-500 xl:inline">{metrics.uptime}</span>}
+            </div>
+          ) : (
+            <span className="text-zinc-500">
+              {metricsLoading ? '正在采集远端主机资源指标...' : metrics?.detail || '暂无法获取远端指标'}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => void loadMetrics()}
+            disabled={metricsLoading}
+            className="text-zinc-400 hover:text-zinc-100 disabled:opacity-40"
+          >
+            {metricsLoading ? '刷新中...' : '刷新'}
+          </button>
+        </div>
+      )}
       <div className="relative min-h-0 flex-1 bg-[#0c0c10]">
         <div
           ref={containerRef}
@@ -399,6 +622,13 @@ const TerminalInstance: React.FC<TerminalInstanceProps> = ({ tab, active, outbox
           </div>
         )}
       </div>
+      {sftpOpen && (
+        <SftpDrawer
+          hostId={tab.host.id}
+          hostLabel={`${tab.host.username}@${tab.host.host}`}
+          onClose={() => setSftpOpen(false)}
+        />
+      )}
     </div>
   );
 };
@@ -452,7 +682,10 @@ export const TerminalTabs: React.FC<TerminalTabsProps> = ({
           </div>
         ) : (
           tabs.map((tab) => (
-            <div key={tab.key} className="absolute inset-0">
+            <div
+              key={tab.key}
+              className={tab.key === activeKey ? 'absolute inset-0 z-10' : 'hidden'}
+            >
               <TerminalInstance
                 tab={tab}
                 active={tab.key === activeKey}

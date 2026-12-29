@@ -2,17 +2,23 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import logging
+import time
 from typing import Annotated
 from uuid import UUID
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import AfterValidator
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import ViewScope, resolve_view_scope
+from app.core.config import settings
+from app.core.crypto import decrypt_secret
 from app.db.base import utcnow
 from app.db.session import get_db
 from app.llm.agent_tools import (
@@ -22,9 +28,10 @@ from app.llm.agent_tools import (
     build_agent_tool_prompt,
     parse_tool_call,
 )
-from app.llm.client import llm
+from app.llm.client import llm, resolve_provider_by_id
 from app.llm.fallback import fallback_chat_reply
 from app.models.chat import ChatMessage, ChatSession
+from app.models.llm_provider import LLMProvider
 from app.models.review import Review, ReviewIssue
 from app.models.workspace import WorkspaceFile
 from app.prompts.chat_reply import build_chat_messages
@@ -46,6 +53,8 @@ from app.schemas.chat import (
     ChatToolCall,
     ChatToolResultRequest,
     ChatToolResultResponse,
+    ChatTranscribeRequest,
+    ChatTranscribeResponse,
 )
 from app.schemas.validators import reject_null_bytes
 from app.services import agent_service, project_rules as project_rules_service, rag_service, sandbox_service, skill_service
@@ -134,7 +143,7 @@ async def _validate_context_ref(
     if context_type == "review":
         if review_id is None:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="review_id is required when context_type is review",
             )
         review = (
@@ -152,7 +161,7 @@ async def _validate_context_ref(
     if context_type == "issue":
         if issue_id is None:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="issue_id is required when context_type is issue",
             )
         issue = (
@@ -577,16 +586,23 @@ async def send_chat_message(
 
     skill_context = await skill_service.get_active_skill_prompt(db, scope.user.id, "chat")
 
-    # Agent tool selection: platform agents only expose the server-side
-    # sandbox (executed and fed back below); workspace agent mode keeps the
-    # client-side tool protocol unchanged.
+    # Agent tool selection:
+    # - In Workspace Agent mode (payload.agent=True + client workspace tools), allow
+    #   specialist/custom agent personas to collaborate with client-side workspace tools.
+    # - In standalone chat mode (payload.agent=False), platform agents keep server-side
+    #   sandbox_run only.
+    workspace_client_tools = _sanitize_tools(payload.tools) if payload.agent else []
+    use_client_workspace_tools = bool(payload.agent and workspace_client_tools)
     if agent_def is not None:
-        agent_tools = [
-            t for t in agent_service.effective_tools(agent_def) if t == TOOL_SANDBOX_RUN
-        ]
         agent_persona = agent_service.persona_prompt(agent_def)
+        if use_client_workspace_tools:
+            agent_tools = workspace_client_tools
+        else:
+            agent_tools = [
+                t for t in agent_service.effective_tools(agent_def) if t == TOOL_SANDBOX_RUN
+            ]
     else:
-        agent_tools = _sanitize_tools(payload.tools) if payload.agent else []
+        agent_tools = workspace_client_tools
         agent_persona = None
     agent_tool_prompt = build_agent_tool_prompt(agent_tools) if agent_tools else None
 
@@ -615,16 +631,27 @@ async def send_chat_message(
         )
 
     messages = _round_messages(final_user_content, history)
+    provider_override = None
+    if payload.provider_id is not None:
+        provider_override = await resolve_provider_by_id(db, scope.user.id, payload.provider_id)
+        if provider_override is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Selected model provider not found",
+            )
     try:
-        llm_res = await llm.chat_text(
-            messages=messages,
-            fallback_fn=_fallback_content,
-            operation="chat",
-            db=db,
-            user_id=scope.user.id,
-            review_id=chat_session.context_review_id,
-            issue_id=chat_session.context_issue_id,
-        )
+        llm_kwargs: dict = {
+            "messages": messages,
+            "fallback_fn": _fallback_content,
+            "operation": "chat",
+            "db": db,
+            "user_id": scope.user.id,
+            "review_id": chat_session.context_review_id,
+            "issue_id": chat_session.context_issue_id,
+        }
+        if provider_override is not None:
+            llm_kwargs["provider_override"] = provider_override
+        llm_res = await llm.chat_text(**llm_kwargs)
         reply_content = llm_res.content
         model_used = llm_res.model
         is_fallback = llm_res.is_fallback
@@ -640,11 +667,11 @@ async def send_chat_message(
         cost_usd = None
         latency_ms = 0
 
-    # v0.22.0 sandbox loop: platform agents execute sandbox_run server-side
+    # v0.22.0 sandbox loop: standalone platform agents execute sandbox_run server-side
     # and feed the real output back for the final answer.
     sandbox_rounds = 0
     sandbox_used = False
-    if agent_def is not None and TOOL_SANDBOX_RUN in agent_tools:
+    if agent_def is not None and not use_client_workspace_tools and TOOL_SANDBOX_RUN in agent_tools:
         while sandbox_rounds < _SANDBOX_MAX_ROUNDS:
             parsed = parse_tool_call(reply_content)
             if parsed is None or parsed.tool != TOOL_SANDBOX_RUN:
@@ -721,10 +748,10 @@ async def send_chat_message(
                 or "沙盒执行次数已达上限，请基于以上结果继续。"
             )
 
-    # Workspace agent mode (no platform agent): tool calls stay client-side.
+    # Workspace agent mode (including specialist persona + workspace tools): tool calls stay client-side.
     tool_call_model: ChatToolCall | None = None
     tool_call_json: str | None = None
-    if agent_def is None and payload.agent and agent_tools:
+    if (agent_def is None or use_client_workspace_tools) and payload.agent and agent_tools:
         parsed = parse_tool_call(reply_content)
         if parsed is not None:
             tool_call_model = ChatToolCall(tool=parsed.tool, args=parsed.args)
@@ -746,6 +773,7 @@ async def send_chat_message(
         latency_ms=latency_ms,
         tool_call=tool_call_json,
         tool_status="pending" if tool_call_json else "",
+        agent_key=payload.agent_key or "",
     )
     db.add(assistant_message)
     chat_session.updated_at = utcnow()
@@ -973,7 +1001,7 @@ async def generate_commit_message(
     diff = payload.diff.strip()
     if not diff:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="diff 不能为空",
         )
     branch_hint = (
@@ -1014,6 +1042,162 @@ async def generate_commit_message(
         text = raw_line.strip().strip("`").strip()
         if text:
             return ChatCommitMessageResponse(message=text[:200])
+    raise HTTPException(
+        status_code=status.HTTP_502_BAD_GATEWAY,
+        detail="模型未返回有效的提交信息",
+    )
+
+
+_ASR_MAX_AUDIO_BYTES = 12 * 1024 * 1024
+_ASR_CHAT_ONLY_HOSTS = ("api.deepseek.com", "api.moonshot.cn", "api.anthropic.com")
+
+
+def _asr_models_for_base_url(base_url: str) -> tuple[list[str], bool]:
+    """Return (candidate_asr_models, is_known_asr_vendor) for an OpenAI-compatible base_url."""
+    lower = (base_url or "").lower()
+    if "bigmodel.cn" in lower:
+        return (["glm-asr-2512", "glm-asr"], True)
+    if "siliconflow." in lower:
+        return (["FunAudioLLM/SenseVoiceSmall"], True)
+    if "groq.com" in lower:
+        return (["whisper-large-v3-turbo", "whisper-large-v3"], True)
+    if "openai.com" in lower:
+        return (["gpt-4o-mini-transcribe", "whisper-1"], True)
+    if "dashscope.aliyuncs.com" in lower:
+        return (["paraformer-v2", "whisper-1"], True)
+    if any(host in lower for host in _ASR_CHAT_ONLY_HOSTS):
+        return ([], False)
+    return (["whisper-1"], False)
+
+
+@router.post("/transcribe", response_model=ChatTranscribeResponse)
+async def transcribe_audio(
+    payload: ChatTranscribeRequest,
+    scope: ViewScope = Depends(resolve_view_scope),
+    db: AsyncSession = Depends(get_db),
+) -> ChatTranscribeResponse:
+    """High-accuracy neural speech-to-text via the user's configured BYOK ASR provider.
+
+    Automatically maps Zhipu BigModel (glm-asr-2512), SiliconFlow (SenseVoiceSmall),
+    Groq (whisper-large-v3-turbo), OpenAI (gpt-4o-mini-transcribe / whisper-1), and
+    compatible local/cloud Whisper gateways using the user's existing API key.
+    """
+    try:
+        audio_bytes = base64.b64decode(payload.audio_base64.strip(), validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="音频编码无效，请重试录音",
+        ) from exc
+    if len(audio_bytes) < 100 or len(audio_bytes) > _ASR_MAX_AUDIO_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="录音时长过短或音频体积超过 12MB 上限",
+        )
+
+    rows = list(
+        (
+            await db.execute(
+                select(LLMProvider)
+                .where(LLMProvider.owner_id == scope.user.id)
+                .order_by(LLMProvider.is_active.desc(), LLMProvider.updated_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    candidates: list[tuple[str, str, str, list[str], bool]] = []
+    # Prioritize requested provider_id, then active/known-ASR providers
+    ordered_rows: list[LLMProvider] = []
+    if payload.provider_id is not None:
+        matched = next((r for r in rows if r.id == payload.provider_id), None)
+        if matched is not None:
+            ordered_rows.append(matched)
+    for row in rows:
+        if row not in ordered_rows:
+            ordered_rows.append(row)
+
+    for row in ordered_rows:
+        api_key = (decrypt_secret(row.api_key_cipher or "") or "").strip()
+        models, known = _asr_models_for_base_url(row.base_url)
+        if not models:
+            continue
+        candidates.append((row.name, row.base_url.rstrip("/"), api_key, models, known))
+
+    # Prefer known ASR-capable vendors (e.g. Zhipu / SiliconFlow / OpenAI / Groq) ahead of generic URLs
+    candidates.sort(key=lambda item: (0 if item[4] else 1))
+
+    if not candidates and (settings.LLM_API_KEY or "").strip():
+        env_models, env_known = _asr_models_for_base_url(settings.LLM_BASE_URL)
+        if env_models:
+            candidates.append(
+                ("默认环境模型", settings.LLM_BASE_URL.rstrip("/"), settings.LLM_API_KEY.strip(), env_models, env_known)
+            )
+
+    if not candidates:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="当前未配置支持语音转写的模型服务（推荐在「模型配置」中接入智谱 GLM、硅基流动、Groq 或 OpenAI）",
+        )
+
+    safe_filename = payload.filename.strip().replace("\\", "/").split("/")[-1] or "speech.wav"
+    safe_mime = payload.mime_type.strip() or "audio/wav"
+    last_error = "语音转写服务暂不可用"
+    t0 = time.perf_counter()
+
+    async with httpx.AsyncClient(timeout=httpx.Timeout(35.0)) as http_client:
+        for provider_name, base_url, api_key, model_list, _known in candidates:
+            endpoint = f"{base_url}/audio/transcriptions"
+            headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+            is_bigmodel = "bigmodel.cn" in base_url.lower()
+            for asr_model in model_list:
+                form_data: dict[str, str] = {"model": asr_model}
+                if is_bigmodel:
+                    form_data["stream"] = "false"
+                elif payload.language.strip():
+                    form_data["language"] = payload.language.strip()
+                try:
+                    resp = await http_client.post(
+                        endpoint,
+                        headers=headers,
+                        data=form_data,
+                        files={"file": (safe_filename, audio_bytes, safe_mime)},
+                    )
+                except httpx.HTTPError as exc:
+                    last_error = f"{provider_name} 网络请求失败：{exc}"
+                    logger.info("ASR network error (%s / %s): %s", provider_name, asr_model, exc)
+                    break
+
+                if resp.status_code == 200:
+                    text = ""
+                    try:
+                        body = resp.json()
+                        if isinstance(body, dict):
+                            text = str(body.get("text") or body.get("result") or "").strip()
+                        elif isinstance(body, str):
+                            text = body.strip()
+                    except ValueError:
+                        text = (resp.text or "").strip()
+                    latency_ms = max(0, int((time.perf_counter() - t0) * 1000))
+                    return ChatTranscribeResponse(
+                        text=text,
+                        model=asr_model,
+                        provider_name=provider_name,
+                        latency_ms=latency_ms,
+                    )
+
+                detail_snip = (resp.text or "")[:180].strip()
+                last_error = f"{provider_name} ({asr_model}) 返回 HTTP {resp.status_code}：{detail_snip}"
+                logger.info("ASR HTTP %s (%s / %s): %s", resp.status_code, provider_name, asr_model, detail_snip)
+                # Auth failure -> skip trying second model on same provider
+                if resp.status_code in (401, 403):
+                    break
+
+    raise HTTPException(
+        status_code=status.HTTP_502_BAD_GATEWAY,
+        detail=f"高精度语音转写失败（{last_error}）",
+    )
     raise HTTPException(
         status_code=status.HTTP_502_BAD_GATEWAY,
         detail="生成结果为空，请重试",

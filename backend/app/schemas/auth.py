@@ -121,6 +121,7 @@ class UserMeResponse(UserPublic):
     """Current authenticated user profile with integration status."""
 
     integrations: IntegrationStatus
+    using_default_password: bool = False
 
 
 class TokenResponse(BaseModel):

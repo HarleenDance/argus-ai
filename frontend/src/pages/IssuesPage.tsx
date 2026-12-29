@@ -90,9 +90,16 @@ export const IssuesPage: React.FC = () => {
   };
 
   const handleAutoFixResolved = (updated: ReviewIssue) => {
-    setOpenCount((prev) => Math.max(0, prev - 1));
-    setResolvedCount((prev) => prev + 1);
     setAutoFixIssue((prev) => (prev && prev.id === updated.id ? updated : prev));
+    if (updated.status !== 'resolved') {
+      setItems((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      return;
+    }
+    const wasOpen = items.some((item) => item.id === updated.id && item.status !== 'resolved');
+    if (wasOpen) {
+      setOpenCount((prev) => Math.max(0, prev - 1));
+      setResolvedCount((prev) => prev + 1);
+    }
     setItems((prev) => {
       if (statusTab !== 'all' && statusTab !== updated.status) {
         return prev.filter((item) => item.id !== updated.id);

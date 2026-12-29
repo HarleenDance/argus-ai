@@ -21,9 +21,11 @@ from app.llm.fallback import (
     fallback_generate_code,
     fallback_generate_tests,
 )
-from app.models.requirement import Requirement, RequirementTask
-from app.models.review import Review
+from app.models.deployment import Deployment
+from app.models.requirement import HandoffEvent, Requirement, RequirementTask
+from app.models.review import Review, ReviewIssue
 from app.models.user import User
+from app.models.workspace import WorkspaceFile
 from app.prompts.sdd_decompose import LLMDecomposeOutput, build_decompose_messages
 from app.prompts.tdd_generate import (
     LLMCodeGenOutput,
@@ -1320,3 +1322,323 @@ async def run_pipeline_auto(
         review_status=review.status if review is not None else None,
         notes=notes,
     )
+
+
+@router.get("/{requirement_id}/traceability")
+async def get_requirement_traceability(
+    requirement_id: UUID,
+    scope: ViewScope = Depends(resolve_view_scope),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, object]:
+    """Return full end-to-end traceability graph & chronological timeline for one requirement.
+
+    Links Requirement -> Tasks (TDD) -> Handoffs -> Workspace Files -> AI Reviews
+    -> Review Issues -> Deployments with explicit stage verdicts (pass/fail/in_progress/not_run).
+    """
+    requirement = await _get_requirement_or_404(db, requirement_id, scope)
+
+    tasks = list(
+        (
+            await db.execute(
+                select(RequirementTask)
+                .where(RequirementTask.requirement_id == requirement.id)
+                .order_by(RequirementTask.order_index.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    task_ids = [t.id for t in tasks]
+
+    handoffs: list[HandoffEvent] = []
+    if task_ids:
+        handoffs = list(
+            (
+                await db.execute(
+                    select(HandoffEvent)
+                    .where(HandoffEvent.task_id.in_(task_ids))
+                    .order_by(HandoffEvent.created_at.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+    ws_filters = [WorkspaceFile.requirement_id == requirement.id]
+    if task_ids:
+        from sqlalchemy import or_
+
+        ws_filters = [or_(WorkspaceFile.requirement_id == requirement.id, WorkspaceFile.task_id.in_(task_ids))]
+    workspace_files = list(
+        (
+            await db.execute(
+                select(WorkspaceFile)
+                .where(*ws_filters)
+                .order_by(WorkspaceFile.updated_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    reviews = list(
+        (
+            await db.execute(
+                select(Review)
+                .where(Review.requirement_id == requirement.id)
+                .order_by(Review.created_at.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    review_ids = [r.id for r in reviews]
+
+    issues: list[ReviewIssue] = []
+    if review_ids:
+        issues = list(
+            (
+                await db.execute(
+                    select(ReviewIssue)
+                    .where(ReviewIssue.review_id.in_(review_ids))
+                    .order_by(ReviewIssue.created_at.asc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+    dep_filters = [Deployment.requirement_id == requirement.id]
+    if review_ids:
+        from sqlalchemy import or_
+
+        dep_filters = [or_(Deployment.requirement_id == requirement.id, Deployment.review_id.in_(review_ids))]
+    deployments = list(
+        (
+            await db.execute(
+                select(Deployment)
+                .where(*dep_filters)
+                .order_by(Deployment.created_at.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    # Compute explicit per-stage status (never masquerade NOT_RUN as PASS)
+    if not tasks:
+        tdd_status = "not_run"
+    elif any(t.last_test_status == "failed" or t.status in ("failed", "test_failed") for t in tasks):
+        tdd_status = "fail"
+    elif all(t.status == "completed" for t in tasks):
+        tdd_status = "pass"
+    else:
+        tdd_status = "in_progress"
+
+    ws_status = "pass" if workspace_files else "not_run"
+
+    if not reviews:
+        review_status = "not_run"
+    elif any(r.status == "failed" or r.verdict == "request_changes" for r in reviews):
+        review_status = "fail"
+    elif any(r.status == "completed" for r in reviews):
+        review_status = "pass"
+    else:
+        review_status = "in_progress"
+
+    open_issues = [i for i in issues if i.status == "open"]
+    if not reviews:
+        issues_status = "not_run"
+    elif any(i.severity in ("critical", "high") for i in open_issues):
+        issues_status = "fail"
+    elif open_issues:
+        issues_status = "in_progress"
+    else:
+        issues_status = "pass"
+
+    if not deployments:
+        deploy_status = "not_run"
+    elif deployments[-1].status == "succeeded":
+        deploy_status = "pass"
+    elif deployments[-1].status == "failed":
+        deploy_status = "fail"
+    else:
+        deploy_status = "in_progress"
+
+    stages = [
+        {
+            "key": "requirement",
+            "label": "需求定义",
+            "status": "pass",
+            "count": 1,
+            "summary": f"{requirement.priority.upper()} · {requirement.status}",
+        },
+        {
+            "key": "tasks_tdd",
+            "label": "SDD 任务与 TDD",
+            "status": tdd_status,
+            "count": len(tasks),
+            "summary": (
+                f"已完成 {sum(1 for t in tasks if t.status == 'completed')}/{len(tasks)}"
+                if tasks
+                else "尚未拆解任务"
+            ),
+        },
+        {
+            "key": "workspace",
+            "label": "工作区源码产物",
+            "status": ws_status,
+            "count": len(workspace_files),
+            "summary": f"{len(workspace_files)} 个关联源码文件" if workspace_files else "尚未导入工作区",
+        },
+        {
+            "key": "review",
+            "label": "AI 代码审查",
+            "status": review_status,
+            "count": len(reviews),
+            "summary": (
+                f"最新结论: {reviews[-1].verdict or reviews[-1].status}"
+                + (f" ({reviews[-1].score}分)" if reviews[-1].score is not None else "")
+                if reviews
+                else "尚未提交审查"
+            ),
+        },
+        {
+            "key": "issues",
+            "label": "缺陷与修复",
+            "status": issues_status,
+            "count": len(issues),
+            "summary": (
+                f"未解决 {len(open_issues)} / 总计 {len(issues)}"
+                if issues
+                else ("审查零缺陷" if reviews else "未进入审查阶段")
+            ),
+        },
+        {
+            "key": "deployment",
+            "label": "发布部署与线上状态",
+            "status": deploy_status,
+            "count": len(deployments),
+            "summary": (
+                f"最新 {deployments[-1].environment} · {deployments[-1].status}"
+                + (f" ({deployments[-1].version})" if deployments[-1].version else "")
+                if deployments
+                else "尚未触发部署"
+            ),
+        },
+    ]
+
+    timeline: list[dict[str, object]] = [
+        {
+            "id": f"req-{requirement.id}",
+            "stage": "requirement",
+            "kind": "requirement",
+            "title": f"创建需求：{requirement.title}",
+            "status": requirement.status,
+            "detail": f"语言 {requirement.language} · 优先级 {requirement.priority}",
+            "timestamp": requirement.created_at.isoformat(),
+            "route": f"/requirements/{requirement.id}",
+        }
+    ]
+    for t in tasks:
+        cov = f" · 覆盖率 {round(t.last_coverage_percent, 1)}%" if t.last_coverage_percent is not None else ""
+        timeline.append(
+            {
+                "id": f"task-{t.id}",
+                "stage": "tasks_tdd",
+                "kind": "task",
+                "title": f"任务 #{t.order_index + 1}：{t.title}",
+                "status": t.status,
+                "detail": f"测试状态: {t.last_test_status}{cov}",
+                "timestamp": t.updated_at.isoformat(),
+                "route": f"/workspace?task={t.id}",
+            }
+        )
+    for h in handoffs:
+        timeline.append(
+            {
+                "id": f"handoff-{h.id}",
+                "stage": "tasks_tdd",
+                "kind": "handoff",
+                "title": f"交付交接（{h.action}）",
+                "status": h.test_status,
+                "detail": (h.note or "")[:160],
+                "timestamp": h.created_at.isoformat(),
+                "route": "/handoffs",
+            }
+        )
+    for wf in workspace_files:
+        rel = f"{wf.path}/{wf.filename}" if wf.path else wf.filename
+        timeline.append(
+            {
+                "id": f"wf-{wf.id}",
+                "stage": "workspace",
+                "kind": "workspace_file",
+                "title": f"代码产物：{rel}",
+                "status": wf.source_type,
+                "detail": f"{wf.language} · {len(wf.content or '')} 字符",
+                "timestamp": wf.updated_at.isoformat(),
+                "route": "/workspace",
+            }
+        )
+    for r in reviews:
+        timeline.append(
+            {
+                "id": f"rev-{r.id}",
+                "stage": "review",
+                "kind": "review",
+                "title": f"AI 代码审查：{r.title}",
+                "status": r.verdict or r.status,
+                "detail": (
+                    f"评分 {r.score if r.score is not None else '--'} · 模型 {r.model_used or 'fallback'}"
+                    + (f" · 人工门禁 {r.manual_review_status}" if r.manual_review_status else "")
+                ),
+                "timestamp": r.created_at.isoformat(),
+                "route": f"/reports/{r.id}",
+            }
+        )
+    for issue in issues:
+        timeline.append(
+            {
+                "id": f"iss-{issue.id}",
+                "stage": "issues",
+                "kind": "issue",
+                "title": f"[{issue.severity.upper()}] {issue.title}",
+                "status": issue.status,
+                "detail": f"{issue.file_path}" + (f":{issue.line_number}" if issue.line_number else ""),
+                "timestamp": issue.created_at.isoformat(),
+                "route": "/issues",
+            }
+        )
+    for dep in deployments:
+        timeline.append(
+            {
+                "id": f"dep-{dep.id}",
+                "stage": "deployment",
+                "kind": "deployment",
+                "title": f"部署至 {dep.environment}：{dep.title}",
+                "status": dep.status,
+                "detail": (dep.error_message or dep.summary or dep.version or "部署记录")[:180],
+                "timestamp": dep.created_at.isoformat(),
+                "route": f"/deployments/{dep.id}",
+            }
+        )
+
+    timeline.sort(key=lambda item: str(item["timestamp"]))
+
+    return {
+        "requirement_id": str(requirement.id),
+        "requirement_title": requirement.title,
+        "pipeline_stage": requirement.pipeline_stage,
+        "stages": stages,
+        "timeline": timeline,
+        "counts": {
+            "tasks": len(tasks),
+            "handoffs": len(handoffs),
+            "workspace_files": len(workspace_files),
+            "reviews": len(reviews),
+            "issues_total": len(issues),
+            "issues_open": len(open_issues),
+            "deployments": len(deployments),
+        },
+    }

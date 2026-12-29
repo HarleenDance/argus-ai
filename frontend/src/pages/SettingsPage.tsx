@@ -1,7 +1,16 @@
-import React, { useEffect, useState } from 'react';
-import { Check, Cpu, Github, KeyRound, Moon, RefreshCw, ShieldCheck, Sun, User as UserIcon } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, Cpu, Github, KeyRound, Moon, RefreshCw, RotateCcw, ShieldCheck, Sparkles, Sun, Upload, User as UserIcon } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
+import {
+  AI_AVATAR_PRESETS,
+  DEFAULT_AI_IDENTITY,
+  compressAvatarFile,
+  getAiAvatarPreset,
+  loadAiIdentity,
+  saveAiIdentity,
+  type AiAvatarPresetId,
+} from '../lib/aiIdentity';
 import { ApiError, authApi } from '../lib/api';
 import { formatDateTime } from '../lib/utils';
 import type { LoginAuditItem } from '../types';
@@ -25,6 +34,56 @@ export const SettingsPage: React.FC = () => {
   const [pwError, setPwError] = useState<string | null>(null);
 
   const [logins, setLogins] = useState<LoginAuditItem[]>([]);
+
+  // Customizable AI assistant identity (name + avatar)
+  const initialAi = loadAiIdentity();
+  const [aiName, setAiName] = useState(initialAi.name);
+  const [aiAvatarPreset, setAiAvatarPreset] = useState<AiAvatarPresetId>(initialAi.avatarPreset);
+  const [aiCustomAvatar, setAiCustomAvatar] = useState<string | null>(initialAi.customAvatarDataUrl);
+  const [aiSavedMsg, setAiSavedMsg] = useState<string | null>(null);
+  const [aiErrMsg, setAiErrMsg] = useState<string | null>(null);
+  const aiAvatarInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleSaveAiIdentity = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAiErrMsg(null);
+    const saved = saveAiIdentity({
+      name: aiName,
+      avatarPreset: aiAvatarPreset,
+      customAvatarDataUrl: aiCustomAvatar,
+    });
+    setAiName(saved.name);
+    setAiSavedMsg(`AI 助手已更新为「${saved.name}」，AI 工作区与对话页即刻生效`);
+    window.setTimeout(() => setAiSavedMsg(null), 3500);
+  };
+
+  const handleUploadAiAvatar = async (file: File | undefined) => {
+    if (!file) return;
+    setAiErrMsg(null);
+    if (!file.type.startsWith('image/')) {
+      setAiErrMsg('请选择 PNG / JPG / WebP 等图片文件');
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      setAiErrMsg('头像图片需小于 4 MB');
+      return;
+    }
+    try {
+      const dataUrl = await compressAvatarFile(file);
+      setAiCustomAvatar(dataUrl);
+    } catch (err) {
+      setAiErrMsg(err instanceof Error ? err.message : '头像处理失败');
+    }
+  };
+
+  const handleResetAiIdentity = () => {
+    const saved = saveAiIdentity(DEFAULT_AI_IDENTITY);
+    setAiName(saved.name);
+    setAiAvatarPreset(saved.avatarPreset);
+    setAiCustomAvatar(null);
+    setAiSavedMsg('已恢复默认 AI 名称与星云头像');
+    window.setTimeout(() => setAiSavedMsg(null), 3000);
+  };
 
   useEffect(() => {
     void refreshUser().catch(() => {
@@ -122,6 +181,19 @@ export const SettingsPage: React.FC = () => {
           管理账号资料、控制台外观偏好，并查看后端 AI 模型与 GitHub 集成状态
         </p>
       </div>
+
+      {user?.using_default_password && (
+        <div
+          data-testid="default-password-warning"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/80 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+        >
+          <span>
+            <strong>安全提醒：</strong>当前账号仍在使用初始默认密码{' '}
+            <code className="rounded bg-amber-200/60 px-1 font-mono dark:bg-amber-500/20">123456</code>
+            。本地单机使用无碍；如部署到局域网或公网服务器，请立即在下方「修改密码」中更换高强度密码。
+          </span>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left Column: Profile + Password */}
@@ -297,6 +369,168 @@ export const SettingsPage: React.FC = () => {
 
         {/* Right Column: Theme & Integrations */}
         <div className="space-y-6 lg:col-span-5">
+          {/* AI Assistant Identity Customization */}
+          <section
+            data-testid="settings-ai-identity-card"
+            className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-[#18181b] dark:shadow-none"
+          >
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-zinc-50">
+                  AI 助手形象与名称
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={handleResetAiIdentity}
+                className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-indigo-600 dark:text-zinc-500 dark:hover:text-indigo-400"
+              >
+                <RotateCcw className="h-3 w-3" />
+                恢复默认
+              </button>
+            </div>
+            <p className="mb-3 text-[11px] text-slate-500 dark:text-zinc-400">
+              自定义「AI 工作区」与「智能对话」左侧 AI 气泡显示的头像与称呼
+            </p>
+
+            {/* Live bubble preview */}
+            <div className="mb-3 rounded-xl border border-slate-100 bg-slate-50/80 p-3 dark:border-zinc-800 dark:bg-zinc-900/60">
+              <div className="flex items-start gap-2.5">
+                {aiCustomAvatar ? (
+                  <img
+                    src={aiCustomAvatar}
+                    alt={aiName || 'AI'}
+                    className="h-8 w-8 shrink-0 rounded-full object-cover ring-2 ring-indigo-500/30"
+                  />
+                ) : (
+                  <div
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${getAiAvatarPreset(aiAvatarPreset).gradient} text-white shadow-sm ring-2 ${getAiAvatarPreset(aiAvatarPreset).ring}`}
+                  >
+                    <Sparkles className="h-4 w-4" />
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate text-xs font-semibold text-slate-800 dark:text-zinc-100">
+                      {aiName.trim() || DEFAULT_AI_IDENTITY.name}
+                    </span>
+                    <span className="rounded-full bg-indigo-500/10 px-1.5 py-0.5 font-mono text-[9px] text-indigo-600 dark:text-indigo-300">
+                      AI 助手
+                    </span>
+                  </div>
+                  <div className="mt-1 rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white px-3 py-2 text-[11px] text-slate-600 dark:border-zinc-700/80 dark:bg-zinc-800/80 dark:text-zinc-300">
+                    你好！我会实时展示解析过程与代码变更高亮，随时为你效劳。
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {aiErrMsg && (
+              <div className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
+                {aiErrMsg}
+              </div>
+            )}
+            {aiSavedMsg && (
+              <div className="mb-3 flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
+                <Check className="h-3.5 w-3.5 shrink-0" />
+                <span>{aiSavedMsg}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSaveAiIdentity} className="space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700 dark:text-zinc-300">
+                  AI 助手名称
+                </label>
+                <input
+                  type="text"
+                  maxLength={32}
+                  data-testid="settings-ai-name-input"
+                  value={aiName}
+                  onChange={(e) => setAiName(e.target.value)}
+                  placeholder="例如：Argus AI / 贾维斯 / 代码搭档"
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                />
+              </div>
+
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-xs font-medium text-slate-700 dark:text-zinc-300">
+                    AI 头像风格
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={aiAvatarInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        void handleUploadAiAvatar(e.target.files?.[0]);
+                        e.target.value = '';
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => aiAvatarInputRef.current?.click()}
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-600 hover:border-indigo-300 hover:text-indigo-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                    >
+                      <Upload className="h-3 w-3" />
+                      上传图片
+                    </button>
+                    {aiCustomAvatar && (
+                      <button
+                        type="button"
+                        onClick={() => setAiCustomAvatar(null)}
+                        className="text-[11px] text-rose-500 hover:underline"
+                      >
+                        移除图片
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {AI_AVATAR_PRESETS.map((preset) => {
+                    const selected = !aiCustomAvatar && aiAvatarPreset === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          setAiCustomAvatar(null);
+                          setAiAvatarPreset(preset.id);
+                        }}
+                        className={[
+                          'flex items-center gap-2 rounded-lg border px-2 py-1.5 text-[11px] transition-all',
+                          selected
+                            ? 'border-indigo-500 bg-indigo-50/70 font-medium text-indigo-700 ring-1 ring-indigo-500/30 dark:border-indigo-400 dark:bg-indigo-500/15 dark:text-indigo-300'
+                            : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300',
+                        ].join(' ')}
+                      >
+                        <span
+                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gradient-to-br ${preset.gradient} text-white`}
+                        >
+                          <Sparkles className="h-2.5 w-2.5" />
+                        </span>
+                        <span className="truncate">{preset.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex justify-end pt-1">
+                <button
+                  type="submit"
+                  data-testid="settings-ai-identity-save"
+                  className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-indigo-500 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+                >
+                  保存 AI 形象
+                </button>
+              </div>
+            </form>
+          </section>
+
           {/* Theme Selector */}
           <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-[#18181b] dark:shadow-none">
             <h2 className="mb-3 text-sm font-semibold text-slate-900 dark:text-zinc-50">

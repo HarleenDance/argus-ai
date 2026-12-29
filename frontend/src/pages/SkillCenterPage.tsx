@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useView } from '../contexts/ViewContext';
 import { ApiError, skillsApi } from '../lib/api';
+import { getDesktopBridge, openPluginPanelOverlay } from '../lib/desktopBridge';
 import { formatDateTime } from '../lib/utils';
 import type {
   Skill,
@@ -292,7 +293,22 @@ export const SkillCenterPage: React.FC = () => {
             计划生成。自进化引擎会从你的高频命令中提炼新技能，并自动停用持续负反馈的技能。
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {getDesktopBridge() && (
+            <button
+              type="button"
+              onClick={() =>
+                openPluginPanelOverlay({
+                  title: '自进化 Skill 中心（贝叶斯评分 · SKILL.md 发布与回滚）',
+                  panelPath: '/skill-evolution',
+                })
+              }
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-medium text-white hover:bg-indigo-500"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              本地自进化面板 (DSH)
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setImportOpen(true)}

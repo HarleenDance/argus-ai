@@ -5,7 +5,7 @@ const path = require('node:path');
 // Chromium supplies this after the user selects a folder in the native picker.
 // Only the foreground workspace can request access. Never grant a whole class
 // of permissions, subframes, or a request whose owner navigated meanwhile.
-function workspaceAccess(getWindow, getOrigin, dialog) {
+function workspaceAccess(getWindow, getOrigin, dialog, onGranted) {
   return async (contents, permission, done, details) => {
     let granted = false;
     try {
@@ -35,6 +35,9 @@ function workspaceAccess(getWindow, getOrigin, dialog) {
           noLink: true,
         });
         granted = result.response === 1 && isWorkspace();
+        if (granted && typeof onGranted === 'function') {
+          onGranted(details.filePath);
+        }
       }
     } catch {
       // Malformed requests and windows closed while waiting are denied.

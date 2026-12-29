@@ -18,6 +18,7 @@ import {
 import { useView } from '../contexts/ViewContext';
 import { ApiError, insightsApi, opsApi } from '../lib/api';
 import { formatRelativeTime } from '../lib/utils';
+import { AiOpsDiagnosePanel } from '../components/ops/AiOpsDiagnosePanel';
 import { OpsInsightResponse, OpsOverviewData, PromptInsight } from '../types';
 
 interface KpiCardProps {
@@ -234,6 +235,9 @@ export const OpsPage: React.FC = () => {
           iconClassName="text-cyan-500"
         />
       </section>
+
+      {/* AIOps Closed-Loop Alert Root-Cause Diagnosis */}
+      <AiOpsDiagnosePanel recentDeployments={overview?.recent_deployments} />
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_340px]">
         {/* AI insight */}

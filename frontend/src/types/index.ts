@@ -24,6 +24,22 @@ export interface User {
   created_at: string;
   updated_at?: string;
   integrations?: IntegrationStatus;
+  using_default_password?: boolean;
+}
+
+export interface SftpEntryItem {
+  name: string;
+  path: string;
+  is_dir: boolean;
+  size: number;
+  mtime: number | null;
+  permissions: string;
+}
+
+export interface SftpListResponse {
+  cwd: string;
+  parent: string | null;
+  items: SftpEntryItem[];
 }
 
 export interface AuthResponse {
@@ -1536,6 +1552,7 @@ export interface AgentItem {
   system_prompt: string;
   tools: string[];
   source: AgentSource;
+  slug?: string;
   profile_id: string | null;
   is_enabled: boolean;
 }
@@ -1565,6 +1582,25 @@ export interface AgentCreateRequest {
   icon?: string;
   system_prompt: string;
   tools?: string[];
+  slug?: string;
+  callable_by_others?: boolean;
+  when_to_call?: string;
+}
+
+export interface AgentGenerateDraftRequest {
+  goal: string;
+  provider_id?: string | null;
+}
+
+export interface AgentGenerateDraftResponse {
+  name: string;
+  slug: string;
+  icon: string;
+  description: string;
+  when_to_call: string;
+  system_prompt: string;
+  model: string;
+  is_fallback: boolean;
 }
 
 // ---------------- plugin marketplace ----------------

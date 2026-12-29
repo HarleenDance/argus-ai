@@ -515,9 +515,9 @@ export const ReportsPage: React.FC = () => {
                     </li>
                   )}
                   {activeDetail.ignored_files && activeDetail.ignored_files.length > 0 && (
-                    <li>
+                    <li className="break-words">
                       已自动忽略非业务源码文件：
-                      <span className="ml-1 font-mono">{activeDetail.ignored_files.join(', ')}</span>
+                      <span className="ml-1 break-all font-mono">{activeDetail.ignored_files.join(', ')}</span>
                     </li>
                   )}
                   {activeDetail.preprocessing_notes?.map((note, idx) => (

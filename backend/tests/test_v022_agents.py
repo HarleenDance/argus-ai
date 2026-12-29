@@ -439,3 +439,89 @@ async def test_market_agent_version_update_replaces_profile(client: httpx.AsyncC
     install_id = install.json()["install"]["id"]
     removed = await client.delete(f"/api/market/installs/{install_id}", headers=headers)
     assert removed.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_agent_generate_draft_and_workspace_specialist_tools(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    headers = await _register_and_login(client, "ag_v59_draft")
+
+    # 1. Built-in specialist presets (SQL / Java / Python) are available out-of-the-box.
+    listing = await client.get("/api/agents", headers=headers)
+    assert listing.status_code == 200
+    keys = {a["key"] for a in listing.json()["items"]}
+    assert {"preset:sql-expert", "preset:java-expert", "preset:python-expert"} <= keys
+
+    # 2. Smart-generate draft endpoint returns structured fields via deterministic fallback.
+    draft_res = await client.post(
+        "/api/agents/generate-draft",
+        headers=headers,
+        json={"goal": "帮我创建一个专门做 MySQL 慢查询和执行计划分析的专家智能体"},
+    )
+    assert draft_res.status_code == 200
+    draft = draft_res.json()
+    assert draft["name"]
+    assert draft["slug"]
+    assert draft["system_prompt"]
+    assert draft["when_to_call"]
+
+    # 3. Create custom agent with slug + callable_by_others + when_to_call.
+    created = await client.post(
+        "/api/agents",
+        headers=headers,
+        json={
+            "name": draft["name"],
+            "icon": draft["icon"],
+            "slug": "sql-plan-analyzer",
+            "callable_by_others": True,
+            "when_to_call": "遇到慢 SQL 或索引优化任务时调用",
+            "system_prompt": draft["system_prompt"],
+            "tools": ["sandbox_run"],
+        },
+    )
+    assert created.status_code == 201
+    assert created.json()["market_slug"] == "sql-plan-analyzer"
+
+    # 4. Workspace agent mode + specialist persona keeps BOTH persona AND client-side write_file tool!
+    session_id = await _create_session(client, headers)
+    captured: list[list[dict]] = []
+
+    async def fake_chat_text(*, messages, fallback_fn, operation, **kwargs):
+        captured.append(messages)
+        return _text_result(
+            '我将修改 SQL 文件。\n```tool\n{"tool": "write_file", "args": {"path": "query.sql", "content": "SELECT 1;"}}\n```'
+        )
+
+    monkeypatch.setattr("app.api.routes.chat.llm.chat_text", fake_chat_text)
+
+    res = await client.post(
+        f"/api/chat/sessions/{session_id}/messages",
+        headers=headers,
+        json={
+            "content": "请优化 query.sql",
+            "agent": True,
+            "tools": ["read_file", "write_file", "run_command"],
+            "agent_key": "preset:sql-expert",
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    joined_sys = "\n".join(m["content"] for m in captured[0] if m["role"] == "system")
+    assert "Agent「SQL专家」" in joined_sys
+    assert "write_file" in joined_sys
+    assert body["tool_call"] is not None
+    assert body["tool_call"]["tool"] == "write_file"
+    assert body["assistant_message"]["agent_key"] == "preset:sql-expert"
+
+
+def test_python_runner_desktop_local_sandbox_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.core.config import settings
+    from app.services import python_runner
+
+    monkeypatch.setattr(settings, "SANDBOX_MODE", "local")
+    monkeypatch.setattr(settings, "ENVIRONMENT", "desktop")
+    assert python_runner.mode() == "local"
+
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    assert python_runner.mode() == "disabled"

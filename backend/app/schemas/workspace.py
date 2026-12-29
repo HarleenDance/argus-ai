@@ -231,6 +231,7 @@ class WorkspaceAssistRequest(BaseModel):
     filename: str | None = Field(default=None, max_length=255)
     instruction: str | None = Field(default=None, max_length=4000)
     has_selection: bool = False
+    provider_id: UUID | None = None
 
     @field_validator("code", "language", "filename", "instruction")
     @classmethod

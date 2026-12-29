@@ -17,9 +17,23 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.59.2';
+export const CURRENT_VERSION = 'v0.60.0';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.60.0',
+    title: 'AI 工作区全面升级、零配置内嵌终端、30 天免登录缓存与高精度神经语音转写',
+    date: '2026-12-28',
+    isMajor: true,
+    isLive: true,
+    summary: 'AI 工作区新增分组智能体选择与智能生成弹窗、沙盒审批策略（手动/自动/完全访问）、左右气泡对话与代码变更高亮、悬浮极简滚动条；桌面端内置零配置同源终端与 Git 面板、DPAPI 30 天加密免登录，以及复用 BYOK 模型的高精度神经语音转写（支持智谱 glm-asr-2512、SenseVoice、Whisper 等）。',
+    items: [
+      { type: 'feat', text: 'AI 工作区升级：分组智能体菜单（Chat / Agent + 自定义专家 + AI 智能生成弹窗）、沙盒三级审批策略、悬浮 6px 滚动条、模型直选下拉与可视化代码变更高亮。', pr: 'workspace' },
+      { type: 'feat', text: '零配置内嵌终端与 Git 面板：本地与桌面端自动接入同源执行引擎及原生流式终端，无需手动启动伴侣脚本。', pr: 'terminal' },
+      { type: 'feat', text: '高精度神经语音转写（POST /api/chat/transcribe）：16kHz 降噪 WAV 实时波形录音，复用已配置 BYOK 模型自动路由 glm-asr-2512 / SenseVoice / Whisper。', pr: 'voice' },
+      { type: 'feat', text: '桌面端 30 天安全免登录缓存：持久化本地 JWT 密钥并经 Windows DPAPI 加密缓存会话，重启无需重复输入密码。', pr: 'desktop' },
+    ],
+  },
   {
     version: 'v0.59.2',
     title: '修复项目导入后 AI 工作区加载失败、布局与保存覆盖',

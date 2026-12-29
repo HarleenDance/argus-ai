@@ -6,7 +6,8 @@ import { Info, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { CURRENT_VERSION } from '../data/changelogData';
-import { ApiError } from '../lib/api';
+import { ApiError, getLastLoginUsername } from '../lib/api';
+import { getStandaloneBridge } from '../lib/desktopBridge';
 
 type AuthTab = 'login' | 'register';
 
@@ -17,8 +18,9 @@ export const LoginPage: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
 
   const [tab, setTab] = useState<AuthTab>('login');
-  const [loginIdentifier, setLoginIdentifier] = useState('');
+  const [loginIdentifier, setLoginIdentifier] = useState(() => getLastLoginUsername());
   const [loginPassword, setLoginPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
 
   const [regUsername, setRegUsername] = useState('');
   const [regEmail, setRegEmail] = useState('');
@@ -37,6 +39,16 @@ export const LoginPage: React.FC = () => {
     }
   }, [fromPath, isAuthenticated, navigate]);
 
+  useEffect(() => {
+    if (loginIdentifier) return;
+    const standaloneAuth = getStandaloneBridge()?.auth;
+    if (!standaloneAuth) return;
+    void standaloneAuth.getCachedSession().then((cached) => {
+      if (cached?.username) setLoginIdentifier((prev) => prev || cached.username);
+      if (typeof cached?.remember === 'boolean') setRememberMe(cached.remember);
+    }).catch(() => {});
+  }, [loginIdentifier]);
+
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!loginIdentifier.trim() || !loginPassword) {
@@ -47,10 +59,13 @@ export const LoginPage: React.FC = () => {
     setSubmitting(true);
     setError(null);
     try {
-      await login({
-        username_or_email: loginIdentifier.trim(),
-        password: loginPassword,
-      });
+      await login(
+        {
+          username_or_email: loginIdentifier.trim(),
+          password: loginPassword,
+        },
+        rememberMe,
+      );
       navigate(fromPath, { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
@@ -185,6 +200,28 @@ export const LoginPage: React.FC = () => {
 
         {tab === 'login' ? (
           <form onSubmit={handleLoginSubmit} className="space-y-4">
+            <div
+              data-testid="default-admin-hint"
+              className="flex items-center justify-between gap-2 rounded-lg border border-indigo-200/80 bg-indigo-50/70 px-3 py-2 text-xs text-indigo-800 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300"
+            >
+              <span>
+                默认管理员：<code className="font-mono font-semibold">admin</code> /{' '}
+                <code className="font-mono font-semibold">123456</code>
+              </span>
+              <button
+                type="button"
+                data-testid="fill-default-admin-btn"
+                onClick={() => {
+                  setLoginIdentifier('admin');
+                  setLoginPassword('123456');
+                  setError(null);
+                }}
+                className="shrink-0 rounded-md bg-indigo-600/10 px-2 py-0.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-600/20 dark:bg-indigo-400/15 dark:text-indigo-200 dark:hover:bg-indigo-400/25"
+              >
+                一键填入
+              </button>
+            </div>
+
             <div>
               <label className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-zinc-300">
                 {tr("用户名或邮箱","Username or email")}
@@ -215,6 +252,19 @@ export const LoginPage: React.FC = () => {
                 placeholder={tr("请输入密码","Enter password")}
                 className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder-zinc-500"
               />
+            </div>
+
+            <div className="flex items-center justify-between text-xs">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-slate-600 dark:text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  data-testid="login-remember-checkbox"
+                  className="h-3.5 w-3.5 rounded accent-indigo-600"
+                />
+                <span>{tr("记住登录状态（30天免重登）", "Stay signed in (30 days)")}</span>
+              </label>
             </div>
 
             <button

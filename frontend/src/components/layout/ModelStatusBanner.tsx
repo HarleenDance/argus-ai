@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { AlertTriangle, KeyRound, X } from 'lucide-react';
+import { AlertTriangle, KeyRound, Sparkles, X } from 'lucide-react';
 import { useModelStatus } from '../../contexts/ModelStatusContext';
+import { ModelOnboardingModal } from './ModelOnboardingModal';
 
 const DISMISS_KEY = 'argus-model-banner-dismissed';
 
@@ -18,6 +19,7 @@ export const ModelStatusBanner: React.FC = () => {
   const [dismissed, setDismissed] = useState(
     () => window.sessionStorage.getItem(DISMISS_KEY) === '1',
   );
+  const [wizardOpen, setWizardOpen] = useState(false);
 
   if (loading || !unconfigured || dismissed) return null;
   // Already on the model configuration page — no need to nag there.
@@ -29,6 +31,7 @@ export const ModelStatusBanner: React.FC = () => {
   };
 
   return (
+    <>
     <div
       data-testid="model-status-banner"
       className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-amber-300/60 bg-amber-50 px-4 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
@@ -40,6 +43,15 @@ export const ModelStatusBanner: React.FC = () => {
         <strong className="font-semibold text-amber-700 dark:text-amber-200">降级模式</strong>
         运行（只会产出占位脚手架与规则化审查，不是产品的真实能力）。
       </span>
+      <button
+        type="button"
+        onClick={() => setWizardOpen(true)}
+        data-testid="model-onboarding-open-btn"
+        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-emerald-500"
+      >
+        <Sparkles className="h-3.5 w-3.5" />
+        30 秒接入向导（支持本机 Ollama）
+      </button>
       <button
         type="button"
         onClick={() => navigate('/models')}
@@ -58,5 +70,7 @@ export const ModelStatusBanner: React.FC = () => {
         <X className="h-4 w-4" />
       </button>
     </div>
+    <ModelOnboardingModal open={wizardOpen} onClose={() => setWizardOpen(false)} />
+    </>
   );
 };

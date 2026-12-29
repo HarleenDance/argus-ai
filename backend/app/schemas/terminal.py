@@ -89,6 +89,51 @@ class TerminalHostTestResponse(BaseModel):
     latency_ms: int = 0
 
 
+class SftpEntryItem(BaseModel):
+    name: str
+    path: str
+    is_dir: bool
+    size: int = 0
+    mtime: int | None = None
+    permissions: str = ""
+
+
+class SftpListResponse(BaseModel):
+    cwd: str
+    parent: str | None = None
+    items: list[SftpEntryItem]
+
+
+class SftpMkdirRequest(BaseModel):
+    path: str = Field(default=".", max_length=2000)
+    name: str = Field(..., min_length=1, max_length=255)
+
+    _reject_null = field_validator("path", "name", mode="before")(
+        classmethod(lambda cls, v: reject_null_bytes(v) if isinstance(v, str) else v)
+    )
+
+
+class SftpWriteTextRequest(BaseModel):
+    path: str = Field(..., min_length=1, max_length=2000)
+    content: str = Field(default="", max_length=2 * 1024 * 1024)
+
+    _reject_null = field_validator("path", mode="before")(
+        classmethod(lambda cls, v: reject_null_bytes(v) if isinstance(v, str) else v)
+    )
+
+
+class TerminalHostMetricsResponse(BaseModel):
+    ok: bool
+    detail: str = ""
+    cpu_pct: float | None = None
+    mem_used_mb: int | None = None
+    mem_total_mb: int | None = None
+    mem_pct: float | None = None
+    disk_pct: float | None = None
+    load_avg: str = ""
+    uptime: str = ""
+
+
 class TerminalCommandRunRequest(BaseModel):
     """Execute one command on a host through the safety-checked channel."""
 

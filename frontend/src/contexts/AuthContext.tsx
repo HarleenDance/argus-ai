@@ -3,10 +3,14 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   authApi,
   clearStoredToken,
+  getCachedUser,
   getStoredToken,
   registerUnauthorizedHandler,
+  setCachedUser,
+  setLastLoginUsername,
   setStoredToken,
 } from '../lib/api';
+import { getStandaloneBridge } from '../lib/desktopBridge';
 import { LoginPayload, RegisterPayload, UpdateMePayload, User } from '../types';
 
 interface AuthContextValue {
@@ -14,8 +18,8 @@ interface AuthContextValue {
   token: string | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: (payload: LoginPayload) => Promise<User>;
-  register: (payload: RegisterPayload) => Promise<User>;
+  login: (payload: LoginPayload, remember?: boolean) => Promise<User>;
+  register: (payload: RegisterPayload, remember?: boolean) => Promise<User>;
   logout: () => void;
   refreshUser: () => Promise<User | null>;
   updateProfile: (payload: UpdateMePayload) => Promise<User>;
@@ -27,73 +31,120 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const navigate = useNavigate();
   const location = useLocation();
   const [token, setToken] = useState<string | null>(() => getStoredToken());
-  const [user, setUser] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(() => Boolean(getStoredToken()));
+  const [user, setUser] = useState<User | null>(() => (getStoredToken() ? getCachedUser() : null));
+  const [isLoading, setIsLoading] = useState<boolean>(() => {
+    if (getStoredToken()) return !getCachedUser();
+    return Boolean(getStandaloneBridge()?.auth);
+  });
+
+  const clearAllSessionCaches = useCallback(() => {
+    clearStoredToken();
+    void getStandaloneBridge()?.auth?.clearCachedSession().catch(() => {});
+  }, []);
 
   const handleLogout = useCallback(() => {
-    clearStoredToken();
+    clearAllSessionCaches();
     setToken(null);
     setUser(null);
     if (location.pathname !== '/login') {
       navigate('/login', { replace: true });
     }
-  }, [location.pathname, navigate]);
+  }, [clearAllSessionCaches, location.pathname, navigate]);
 
   useEffect(() => {
     return registerUnauthorizedHandler(() => {
-      clearStoredToken();
+      clearAllSessionCaches();
       setToken(null);
       setUser(null);
       navigate('/login', { replace: true });
     });
-  }, [navigate]);
+  }, [clearAllSessionCaches, navigate]);
 
   useEffect(() => {
     let cancelled = false;
-    const stored = getStoredToken();
-    if (!stored) {
-      setIsLoading(false);
-      return;
-    }
 
-    setIsLoading(true);
-    authApi
-      .me()
-      .then((me) => {
+    const hydrate = async () => {
+      let stored = getStoredToken();
+      if (!stored) {
+        const standaloneAuth = getStandaloneBridge()?.auth;
+        if (standaloneAuth) {
+          try {
+            const cached = await standaloneAuth.getCachedSession();
+            if (cached?.username) setLastLoginUsername(cached.username);
+            if (cached?.token) {
+              stored = cached.token;
+              setStoredToken(cached.token, cached.remember !== false);
+              if (!cancelled) setToken(cached.token);
+            }
+          } catch {
+            // ignore standalone cache lookup error
+          }
+        }
+      }
+
+      if (!stored) {
+        if (!cancelled) setIsLoading(false);
+        return;
+      }
+
+      try {
+        const me = await authApi.me();
         if (!cancelled) {
           setUser(me);
           setToken(stored);
+          setCachedUser(me, true);
         }
-      })
-      .catch(() => {
+      } catch {
         if (!cancelled) {
-          clearStoredToken();
+          clearAllSessionCaches();
           setToken(null);
           setUser(null);
         }
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) {
           setIsLoading(false);
         }
-      });
+      }
+    };
+
+    void hydrate();
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [clearAllSessionCaches]);
 
-  const login = useCallback(async (payload: LoginPayload): Promise<User> => {
+  const login = useCallback(async (payload: LoginPayload, remember = true): Promise<User> => {
     const res = await authApi.login(payload);
-    setStoredToken(res.access_token);
+    const uname = res.user.username || payload.username_or_email || '';
+    setStoredToken(res.access_token, remember);
+    setCachedUser(res.user, remember);
+    setLastLoginUsername(uname);
+    void getStandaloneBridge()
+      ?.auth?.saveCachedSession({
+        token: remember ? res.access_token : null,
+        username: uname,
+        remember,
+      })
+      .catch(() => {});
     setToken(res.access_token);
     setUser(res.user);
     return res.user;
   }, []);
 
-  const register = useCallback(async (payload: RegisterPayload): Promise<User> => {
+  const register = useCallback(async (payload: RegisterPayload, remember = true): Promise<User> => {
     const res = await authApi.register(payload);
-    setStoredToken(res.access_token);
+    const uname = res.user.username || payload.username || '';
+    setStoredToken(res.access_token, remember);
+    setCachedUser(res.user, remember);
+    setLastLoginUsername(uname);
+    void getStandaloneBridge()
+      ?.auth?.saveCachedSession({
+        token: remember ? res.access_token : null,
+        username: uname,
+        remember,
+      })
+      .catch(() => {});
     setToken(res.access_token);
     setUser(res.user);
     return res.user;
@@ -105,16 +156,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     const me = await authApi.me();
     setUser(me);
+    setCachedUser(me, true);
     return me;
   }, []);
 
   const updateProfile = useCallback(async (payload: UpdateMePayload): Promise<User> => {
     const updated = await authApi.updateMe(payload);
-    setUser((prev) => ({
-      ...(prev ?? updated),
-      ...updated,
-      integrations: updated.integrations ?? prev?.integrations,
-    }));
+    setUser((prev) => {
+      const merged = {
+        ...(prev ?? updated),
+        ...updated,
+        integrations: updated.integrations ?? prev?.integrations,
+      };
+      setCachedUser(merged, true);
+      return merged;
+    });
     return updated;
   }, []);
 

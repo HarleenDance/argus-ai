@@ -164,6 +164,8 @@ class ChatSendRequest(BaseModel):
     attachments: list[ChatAttachment] = Field(default_factory=list, max_length=4)
     # v0.26.0 @codebase retrieval: also auto-enabled when the message mentions "@codebase".
     use_codebase: bool = False
+    # Optional per-turn BYOK provider override (scoped strictly to caller).
+    provider_id: UUID | None = None
 
     @field_validator("content")
     @classmethod
@@ -240,3 +242,27 @@ class ChatDeleteResponse(BaseModel):
 
     deleted: bool
     id: UUID
+
+
+class ChatTranscribeRequest(BaseModel):
+    """Base64-encoded WAV/audio payload for high-accuracy neural ASR."""
+
+    audio_base64: str = Field(..., min_length=16, max_length=17_000_000)
+    filename: str = Field(default="speech.wav", min_length=1, max_length=128)
+    mime_type: str = Field(default="audio/wav", min_length=3, max_length=64)
+    provider_id: UUID | None = None
+    language: str = Field(default="zh", max_length=16)
+
+    @field_validator("filename", "mime_type", "language")
+    @classmethod
+    def _reject_null_bytes_transcribe_fields(cls, value: str) -> str:
+        return reject_null_bytes(value)
+
+
+class ChatTranscribeResponse(BaseModel):
+    """High-accuracy speech-to-text transcription result."""
+
+    text: str
+    model: str
+    provider_name: str
+    latency_ms: int

@@ -66,7 +66,7 @@ async def handle_github_webhook(
         payload = GitHubWebhookPayload.model_validate(parsed_json)
     except ValidationError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=jsonable_encoder(exc.errors()),
         ) from exc
 
@@ -104,7 +104,7 @@ async def handle_github_webhook(
 
     if payload.repository is None or payload.pull_request is None:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="pull_request event missing repository or pull_request object",
         )
 

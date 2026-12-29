@@ -2,7 +2,10 @@
 <html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'"
+    />
     <title>Argus AI</title>
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -13,105 +16,313 @@
         justify-content: center;
         background: #09090b;
         color: #e4e4e7;
-        font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+        font-family: "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+        padding: 24px;
       }
       .card {
-        width: 380px;
+        width: 460px;
+        max-width: 100%;
+        background: #111114;
+        border: 1px solid #27272a;
+        border-radius: 16px;
+        padding: 28px 26px 24px;
         text-align: center;
       }
       .logo {
-        width: 56px;
-        height: 56px;
-        margin: 0 auto 18px;
-        border-radius: 14px;
-        background: linear-gradient(135deg, #6366f1, #8b5cf6);
+        width: 52px;
+        height: 52px;
+        margin: 0 auto 14px;
+        border-radius: 12px;
+        background: #4f46e5;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 26px;
+        font-size: 24px;
         font-weight: 700;
         color: #fff;
+        letter-spacing: -0.02em;
       }
       h1 { font-size: 18px; font-weight: 600; color: #fafafa; }
       p.sub { margin-top: 4px; font-size: 12px; color: #a1a1aa; }
-      .status {
-        margin-top: 28px;
-        font-size: 13px;
+      .mode-badge {
+        display: inline-block;
+        margin-top: 12px;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 11px;
+        background: #18181b;
+        border: 1px solid #27272a;
         color: #a1a1aa;
-        min-height: 20px;
+      }
+      .status-area {
+        margin-top: 22px;
+        min-height: 54px;
       }
       .spinner {
-        margin: 0 auto 12px;
-        width: 28px;
-        height: 28px;
-        border: 3px solid #27272a;
+        margin: 0 auto 10px;
+        width: 24px;
+        height: 24px;
+        border: 2.5px solid #27272a;
         border-top-color: #6366f1;
         border-radius: 50%;
         animation: spin 0.8s linear infinite;
       }
       @keyframes spin { to { transform: rotate(360deg); } }
+      .status {
+        font-size: 13px;
+        color: #d4d4d8;
+        line-height: 1.5;
+      }
       .error {
         display: none;
-        margin-top: 20px;
+        margin-top: 16px;
         padding: 12px 14px;
-        border: 1px solid rgba(244, 63, 94, 0.3);
-        background: rgba(244, 63, 94, 0.1);
+        border: 1px solid rgba(244, 63, 94, 0.35);
+        background: rgba(244, 63, 94, 0.08);
         color: #fda4af;
         border-radius: 10px;
         font-size: 12px;
         line-height: 1.6;
         text-align: left;
-        word-break: break-all;
+        word-break: break-word;
+        max-height: 120px;
+        overflow-y: auto;
       }
-      .retry {
+      .mode-panel {
         display: none;
         margin-top: 16px;
-        padding: 8px 22px;
-        border: none;
+        padding: 14px;
+        border-radius: 10px;
+        background: #18181b;
+        border: 1px solid #27272a;
+        text-align: left;
+      }
+      .mode-panel.open { display: block; }
+      .mode-panel label {
+        display: block;
+        font-size: 11px;
+        color: #a1a1aa;
+        margin-bottom: 6px;
+      }
+      .mode-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+        margin-bottom: 12px;
+      }
+      .mode-btn {
+        padding: 7px 6px;
         border-radius: 8px;
-        background: #6366f1;
-        color: #fff;
-        font-size: 13px;
+        border: 1px solid #3f3f46;
+        background: #09090b;
+        color: #d4d4d8;
+        font-size: 11px;
+        cursor: pointer;
+      }
+      .mode-btn.active {
+        border-color: #6366f1;
+        background: rgba(99, 102, 241, 0.16);
+        color: #e0e7ff;
+        font-weight: 600;
+      }
+      .input {
+        width: 100%;
+        padding: 8px 10px;
+        border-radius: 8px;
+        border: 1px solid #3f3f46;
+        background: #09090b;
+        color: #fafafa;
+        font-size: 12px;
+        font-family: Consolas, monospace;
+        outline: none;
+      }
+      .input:focus { border-color: #6366f1; }
+      .hint {
+        margin-top: 6px;
+        font-size: 11px;
+        color: #71717a;
+        line-height: 1.5;
+      }
+      .actions {
+        margin-top: 18px;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+      }
+      .btn {
+        padding: 8px 14px;
+        border-radius: 8px;
+        border: 1px solid #3f3f46;
+        background: #18181b;
+        color: #e4e4e7;
+        font-size: 12px;
         font-weight: 500;
         cursor: pointer;
       }
-      .retry:hover { background: #4f46e5; }
+      .btn:hover { background: #27272a; }
+      .btn-primary {
+        border-color: #4f46e5;
+        background: #4f46e5;
+        color: #fff;
+      }
+      .btn-primary:hover { background: #4338ca; }
       .failed .spinner { display: none; }
       .failed .error { display: block; }
-      .failed .retry { display: inline-block; }
+      #retryBtn { display: none; }
+      .failed #retryBtn { display: inline-block; }
+      .remote-wrap { display: none; margin-top: 8px; }
+      .remote-wrap.show { display: block; }
     </style>
   </head>
   <body>
     <div class="card" id="card">
       <div class="logo">A</div>
-      <h1>Argus AI</h1>
-      <p class="sub">从需求到运维的一体化 AI 研发平台</p>
-      <div class="spinner"></div>
-      <div class="status" id="status">正在初始化...</div>
+      <h1>Argus AI Desktop</h1>
+      <p class="sub">代码审查、本地工作区与研发协作桌面工作台</p>
+      <div class="mode-badge" id="modeBadge">模式：加载中...</div>
+
+      <div class="status-area">
+        <div class="spinner"></div>
+        <div class="status" id="status">正在初始化桌面环境...</div>
+      </div>
+
       <div class="error" id="error"></div>
-      <button class="retry" id="retry">重试</button>
+
+      <div class="mode-panel" id="modePanel">
+        <label>选择运行模式</label>
+        <div class="mode-grid">
+          <button type="button" class="mode-btn" data-mode="local">本机单机 (免Docker)</button>
+          <button type="button" class="mode-btn" data-mode="remote">连接团队服务器</button>
+          <button type="button" class="mode-btn" data-mode="docker">本地 Docker</button>
+        </div>
+        <div class="remote-wrap" id="remoteWrap">
+          <label for="remoteInput">团队服务器地址</label>
+          <input
+            id="remoteInput"
+            class="input"
+            type="text"
+            placeholder="例如 http://192.168.1.10:8080 或 https://argus.company.com"
+          />
+        </div>
+        <div class="hint" id="modeHint"></div>
+        <div class="actions" style="justify-content: flex-end; margin-top: 12px;">
+          <button type="button" class="btn btn-primary" id="applyModeBtn">保存并启动</button>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="btn btn-primary" id="retryBtn">重试启动</button>
+        <button type="button" class="btn" id="toggleModeBtn">切换模式</button>
+        <button type="button" class="btn" id="logsBtn">打开日志目录</button>
+      </div>
     </div>
+
     <script>
+      const MODE_LABELS = {
+        local: '本机单机模式（内置 SQLite · 零 Docker）',
+        remote: '团队服务器模式',
+        docker: '本地 Docker 模式',
+      };
+      const MODE_HINTS = {
+        local: '自动拉起本地 FastAPI + SQLite 数据库（数据保存在本机用户目录），无需 Docker Desktop。',
+        remote: '直连团队已部署的 Argus 服务，同时保留桌面端原生本地文件、Git 和终端能力。',
+        docker: '自动检测并拉起本机 Docker Desktop 及 docker-compose.yml（PostgreSQL）。',
+      };
+
+      const cardEl = document.getElementById('card');
       const statusEl = document.getElementById('status');
       const errorEl = document.getElementById('error');
-      const cardEl = document.getElementById('card');
-      document.getElementById('retry').addEventListener('click', () => {
+      const modeBadgeEl = document.getElementById('modeBadge');
+      const modePanelEl = document.getElementById('modePanel');
+      const remoteWrapEl = document.getElementById('remoteWrap');
+      const remoteInputEl = document.getElementById('remoteInput');
+      const modeHintEl = document.getElementById('modeHint');
+      const modeBtns = Array.from(document.querySelectorAll('.mode-btn'));
+
+      let selectedMode = 'local';
+
+      function renderModeSelection(mode) {
+        selectedMode = mode || 'local';
+        modeBadgeEl.textContent = '模式：' + (MODE_LABELS[selectedMode] || selectedMode);
+        modeHintEl.textContent = MODE_HINTS[selectedMode] || '';
+        modeBtns.forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.mode === selectedMode);
+        });
+        remoteWrapEl.classList.toggle('show', selectedMode === 'remote');
+      }
+
+      async function loadConfig() {
+        try {
+          const cfg = await window.argusBoot.getConfig();
+          if (cfg) {
+            remoteInputEl.value = cfg.remoteUrl || 'http://127.0.0.1:8080';
+            renderModeSelection(cfg.mode || 'local');
+          }
+        } catch {
+          renderModeSelection('local');
+        }
+      }
+
+      modeBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          renderModeSelection(btn.dataset.mode);
+        });
+      });
+
+      document.getElementById('toggleModeBtn').addEventListener('click', () => {
+        modePanelEl.classList.toggle('open');
+      });
+
+      document.getElementById('logsBtn').addEventListener('click', () => {
+        window.argusBoot.openLogsDir();
+      });
+
+      document.getElementById('retryBtn').addEventListener('click', () => {
         cardEl.classList.remove('failed');
-        statusEl.textContent = '正在重试...';
+        statusEl.textContent = '正在重试启动...';
         window.argusBoot.retry();
       });
+
+      document.getElementById('applyModeBtn').addEventListener('click', async () => {
+        const patch = { mode: selectedMode };
+        if (selectedMode === 'remote') {
+          const url = remoteInputEl.value.trim();
+          if (!url) {
+            cardEl.classList.add('failed');
+            errorEl.textContent = '请先填写团队服务器地址（如 http://127.0.0.1:8080）';
+            return;
+          }
+          patch.remoteUrl = url;
+        }
+        cardEl.classList.remove('failed');
+        modePanelEl.classList.remove('open');
+        statusEl.textContent = '正在应用配置并启动...';
+        try {
+          await window.argusBoot.updateConfigAndRetry(patch);
+        } catch (err) {
+          cardEl.classList.add('failed');
+          statusEl.textContent = '配置应用失败';
+          errorEl.textContent = (err && err.message) || String(err);
+        }
+      });
+
       window.argusBoot.onStatus((text) => {
         statusEl.textContent = text;
       });
+
       window.argusBoot.onError((text) => {
         if (text === null || text === undefined) {
           cardEl.classList.remove('failed');
           return;
         }
         cardEl.classList.add('failed');
-        statusEl.textContent = '启动失败';
+        statusEl.textContent = '未能完成启动';
         errorEl.textContent = text;
+        modePanelEl.classList.add('open');
       });
+
+      loadConfig();
     </script>
   </body>
 </html>

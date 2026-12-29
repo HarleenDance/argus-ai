@@ -165,6 +165,8 @@ import {
 import { generateIdempotencyKey } from './utils';
 
 const TOKEN_KEY = 'argus_token';
+const CACHED_USER_KEY = 'argus_cached_user';
+const LAST_USERNAME_KEY = 'argus_last_username';
 
 export class ApiError extends Error {
   status: number;
@@ -180,15 +182,21 @@ export class ApiError extends Error {
 
 export function getStoredToken(): string | null {
   try {
-    return localStorage.getItem(TOKEN_KEY);
+    return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
   } catch {
     return null;
   }
 }
 
-export function setStoredToken(token: string): void {
+export function setStoredToken(token: string, remember = true): void {
   try {
-    localStorage.setItem(TOKEN_KEY, token);
+    if (remember) {
+      localStorage.setItem(TOKEN_KEY, token);
+      sessionStorage.removeItem(TOKEN_KEY);
+    } else {
+      sessionStorage.setItem(TOKEN_KEY, token);
+      localStorage.removeItem(TOKEN_KEY);
+    }
   } catch {
     // Ignore storage errors
   }
@@ -197,6 +205,53 @@ export function setStoredToken(token: string): void {
 export function clearStoredToken(): void {
   try {
     localStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(CACHED_USER_KEY);
+    sessionStorage.removeItem(CACHED_USER_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function getCachedUser(): User | null {
+  try {
+    const raw = localStorage.getItem(CACHED_USER_KEY) || sessionStorage.getItem(CACHED_USER_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as User;
+  } catch {
+    return null;
+  }
+}
+
+export function setCachedUser(user: User, remember = true): void {
+  try {
+    const serialized = JSON.stringify(user);
+    if (remember) {
+      localStorage.setItem(CACHED_USER_KEY, serialized);
+      sessionStorage.removeItem(CACHED_USER_KEY);
+    } else {
+      sessionStorage.setItem(CACHED_USER_KEY, serialized);
+      localStorage.removeItem(CACHED_USER_KEY);
+    }
+    if (user.username) {
+      localStorage.setItem(LAST_USERNAME_KEY, user.username);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function getLastLoginUsername(): string {
+  try {
+    return localStorage.getItem(LAST_USERNAME_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setLastLoginUsername(username: string): void {
+  try {
+    if (username.trim()) localStorage.setItem(LAST_USERNAME_KEY, username.trim());
   } catch {
     // Ignore storage errors
   }
@@ -705,6 +760,7 @@ export const chatApi = {
     agentKey?: string,
     attachments?: ChatSendAttachment[],
     useCodebase?: boolean,
+    providerId?: string | null,
   ): Promise<ChatSendResponse> {
     const url = buildUrl(`/api/chat/sessions/${encodeURIComponent(id)}/messages`, { view });
     return request<ChatSendResponse>(url, {
@@ -718,6 +774,7 @@ export const chatApi = {
         agent_key: agentKey ?? null,
         attachments: attachments ?? [],
         use_codebase: useCodebase ?? false,
+        provider_id: providerId ?? null,
       }),
     });
   },
@@ -759,6 +816,35 @@ export const chatApi = {
       method: 'POST',
       viewAttempt: view,
       body: JSON.stringify({ diff: payload.diff, branch: payload.branch ?? '' }),
+    });
+  },
+
+  transcribeAudio(
+    view: ViewMode,
+    payload: {
+      audio_base64: string;
+      filename?: string;
+      mime_type?: string;
+      provider_id?: string | null;
+      language?: string;
+    },
+  ): Promise<{
+    text: string;
+    model: string;
+    provider_name: string;
+    latency_ms: number;
+  }> {
+    const url = buildUrl('/api/chat/transcribe', { view });
+    return request(url, {
+      method: 'POST',
+      viewAttempt: view,
+      body: JSON.stringify({
+        audio_base64: payload.audio_base64,
+        filename: payload.filename ?? 'speech.wav',
+        mime_type: payload.mime_type ?? 'audio/wav',
+        provider_id: payload.provider_id ?? null,
+        language: payload.language ?? 'zh',
+      }),
     });
   },
 };
@@ -878,6 +964,11 @@ export const requirementsApi = {
   get(view: ViewMode, id: string): Promise<RequirementDetail> {
     const url = buildUrl(`/api/requirements/${encodeURIComponent(id)}`, { view });
     return request<RequirementDetail>(url, { viewAttempt: view });
+  },
+
+  traceability(view: ViewMode, id: string): Promise<RequirementTraceabilityResponse> {
+    const url = buildUrl(`/api/requirements/${encodeURIComponent(id)}/traceability`, { view });
+    return request<RequirementTraceabilityResponse>(url, { viewAttempt: view });
   },
 
   update(
@@ -1280,6 +1371,176 @@ export const knowledgeApi = {
   },
 };
 
+export interface RequirementTraceabilityStage {
+  key: string;
+  label: string;
+  status: 'pass' | 'fail' | 'in_progress' | 'not_run';
+  count: number;
+  summary: string;
+}
+
+export interface RequirementTraceabilityNode {
+  id: string;
+  stage: string;
+  kind: string;
+  title: string;
+  status: string;
+  detail: string;
+  timestamp: string;
+  route: string;
+}
+
+export interface RequirementTraceabilityResponse {
+  requirement_id: string;
+  requirement_title: string;
+  pipeline_stage: string;
+  stages: RequirementTraceabilityStage[];
+  timeline: RequirementTraceabilityNode[];
+  counts: {
+    tasks: number;
+    handoffs: number;
+    workspace_files: number;
+    reviews: number;
+    issues_total: number;
+    issues_open: number;
+    deployments: number;
+  };
+}
+
+export interface OpsDiagnoseResponse {
+  disclaimer: string;
+  severity: string;
+  summary: string;
+  model: string;
+  is_fallback: boolean;
+  suspected_changes: Array<{
+    kind: string;
+    id: string;
+    title: string;
+    status: string;
+    score: number;
+    match_reason: string;
+    detail: string;
+    route: string;
+    timestamp: string;
+  }>;
+  root_cause_hypotheses: Array<{
+    title: string;
+    confidence: string;
+    reasoning: string;
+    verify_cmd?: string;
+  }>;
+  verification_commands: string[];
+  suggested_patch: string;
+  suggested_fix_prompt: string;
+  generated_at: string;
+}
+
+export interface AgentTraceStep {
+  step: number;
+  kind: string;
+  tool: string;
+  target: string;
+  ok: boolean;
+  summary: string;
+  diff_preview: string;
+  latency_ms: number;
+}
+
+export interface AgentTraceItem {
+  id: string;
+  session_id: string;
+  source: string;
+  title: string;
+  prompt_preview: string;
+  model_used: string;
+  is_fallback: boolean;
+  steps: AgentTraceStep[];
+  decision: 'pending' | 'accepted' | 'rejected' | 'rolled_back';
+  feedback_note: string;
+  total_tokens: number;
+  estimated_cost_usd: number;
+  latency_ms: number;
+  eval_case_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AgentTraceSummaryMetrics {
+  total: number;
+  accepted: number;
+  rejected: number;
+  rolled_back: number;
+  pending: number;
+  bad_cases: number;
+  acceptance_rate_pct: number | null;
+  rollback_rate_pct: number | null;
+  avg_latency_ms: number | null;
+  total_tokens: number;
+  total_cost_usd: number;
+}
+
+export const agentTracesApi = {
+  create(
+    view: ViewMode,
+    payload: {
+      session_id?: string;
+      source?: 'agent' | 'composer' | 'inline-edit' | 'checkpoint-rollback' | 'aiops';
+      title: string;
+      prompt_preview?: string;
+      model_used?: string;
+      is_fallback?: boolean;
+      steps?: Array<Partial<AgentTraceStep>>;
+      decision?: 'pending' | 'accepted' | 'rejected' | 'rolled_back';
+      feedback_note?: string;
+      total_tokens?: number;
+      estimated_cost_usd?: number;
+      latency_ms?: number;
+    },
+  ): Promise<AgentTraceItem> {
+    const url = buildUrl('/api/agent-traces', { view });
+    return request<AgentTraceItem>(url, {
+      method: 'POST',
+      viewAttempt: view,
+      body: JSON.stringify(payload),
+    });
+  },
+
+  list(
+    view: ViewMode,
+    params?: { decision?: string; source?: string; limit?: number },
+  ): Promise<{ items: AgentTraceItem[]; total: number; metrics: AgentTraceSummaryMetrics }> {
+    const url = buildUrl('/api/agent-traces', { view, ...params });
+    return request(url, { viewAttempt: view });
+  },
+
+  updateDecision(
+    view: ViewMode,
+    traceId: string,
+    payload: { decision: 'pending' | 'accepted' | 'rejected' | 'rolled_back'; feedback_note?: string },
+  ): Promise<AgentTraceItem> {
+    const url = buildUrl(`/api/agent-traces/${encodeURIComponent(traceId)}/decision`, { view });
+    return request<AgentTraceItem>(url, {
+      method: 'PATCH',
+      viewAttempt: view,
+      body: JSON.stringify(payload),
+    });
+  },
+
+  promoteToEval(
+    view: ViewMode,
+    traceId: string,
+  ): Promise<{ already_promoted: boolean; eval_case_id: string; quality: string; name: string }> {
+    const url = buildUrl(`/api/agent-traces/${encodeURIComponent(traceId)}/promote-eval`, { view });
+    return request(url, { method: 'POST', viewAttempt: view });
+  },
+
+  remove(view: ViewMode, traceId: string): Promise<void> {
+    const url = buildUrl(`/api/agent-traces/${encodeURIComponent(traceId)}`, { view });
+    return request<void>(url, { method: 'DELETE', viewAttempt: view });
+  },
+};
+
 export const opsApi = {
   overview(view: ViewMode): Promise<OpsOverviewData> {
     const url = buildUrl('/api/ops/overview', { view });
@@ -1289,6 +1550,18 @@ export const opsApi = {
   insight(view: ViewMode): Promise<OpsInsightResponse> {
     const url = buildUrl('/api/ops/insight', { view });
     return request<OpsInsightResponse>(url, { method: 'POST', viewAttempt: view });
+  },
+
+  diagnose(
+    view: ViewMode,
+    payload: { alert_text: string; host_name?: string; deployment_id?: string; window_hours?: number },
+  ): Promise<OpsDiagnoseResponse> {
+    const url = buildUrl('/api/ops/diagnose', { view });
+    return request<OpsDiagnoseResponse>(url, {
+      method: 'POST',
+      viewAttempt: view,
+      body: JSON.stringify(payload),
+    });
   },
 };
 
@@ -1303,6 +1576,7 @@ export interface WorkspaceAssistPayload {
   filename?: string;
   instruction?: string;
   has_selection?: boolean;
+  provider_id?: string | null;
 }
 
 export const workspaceApi = {
@@ -1621,6 +1895,140 @@ export const terminalsApi = {
     });
   },
 
+  sftpList(
+    view: ViewMode,
+    hostId: string,
+    path = '.',
+  ): Promise<{
+    cwd: string;
+    parent: string | null;
+    items: Array<{
+      name: string;
+      path: string;
+      is_dir: boolean;
+      size: number;
+      mtime: number | null;
+      permissions: string;
+    }>;
+  }> {
+    const url = buildUrl(`/api/terminals/hosts/${encodeURIComponent(hostId)}/sftp/list`, { view, path });
+    return request(url, { viewAttempt: view });
+  },
+
+  async sftpUpload(
+    view: ViewMode,
+    hostId: string,
+    remoteDir: string,
+    file: File,
+  ): Promise<{ ok: boolean; path: string; size: number }> {
+    const url = buildUrl(`/api/terminals/hosts/${encodeURIComponent(hostId)}/sftp/upload`, { view });
+    const form = new FormData();
+    form.append('path', remoteDir);
+    form.append('file', file);
+    const token = getStoredToken();
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      body: form,
+    });
+    if (!res.ok) {
+      let msg = `上传失败 (HTTP ${res.status})`;
+      try {
+        const j = (await res.json()) as { detail?: string };
+        if (j.detail) msg = j.detail;
+      } catch {
+        // ignore
+      }
+      throw new ApiError(res.status, msg);
+    }
+    return (await res.json()) as { ok: boolean; path: string; size: number };
+  },
+
+  async sftpDownload(view: ViewMode, hostId: string, remotePath: string, filename: string): Promise<void> {
+    const url = buildUrl(`/api/terminals/hosts/${encodeURIComponent(hostId)}/sftp/download`, {
+      view,
+      path: remotePath,
+    });
+    const token = getStoredToken();
+    const res = await fetch(url, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+    if (!res.ok) {
+      let msg = `下载失败 (HTTP ${res.status})`;
+      try {
+        const j = (await res.json()) as { detail?: string };
+        if (j.detail) msg = j.detail;
+      } catch {
+        // ignore
+      }
+      throw new ApiError(res.status, msg);
+    }
+    const blob = await res.blob();
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objUrl), 2000);
+  },
+
+  sftpMkdir(view: ViewMode, hostId: string, path: string, name: string): Promise<{ ok: boolean; path: string }> {
+    const url = buildUrl(`/api/terminals/hosts/${encodeURIComponent(hostId)}/sftp/mkdir`, { view });
+    return request(url, {
+      method: 'POST',
+      viewAttempt: view,
+      body: JSON.stringify({ path, name }),
+    });
+  },
+
+  sftpDelete(view: ViewMode, hostId: string, path: string): Promise<{ ok: boolean; path: string }> {
+    const url = buildUrl(`/api/terminals/hosts/${encodeURIComponent(hostId)}/sftp/entry`, { view, path });
+    return request(url, { method: 'DELETE', viewAttempt: view });
+  },
+
+  sftpReadText(
+    view: ViewMode,
+    hostId: string,
+    path: string,
+  ): Promise<{ path: string; filename: string; content: string; size: number }> {
+    const url = buildUrl(`/api/terminals/hosts/${encodeURIComponent(hostId)}/sftp/read`, { view, path });
+    return request(url, { viewAttempt: view });
+  },
+
+  sftpWriteText(
+    view: ViewMode,
+    hostId: string,
+    path: string,
+    content: string,
+  ): Promise<{ ok: boolean; path: string; size: number }> {
+    const url = buildUrl(`/api/terminals/hosts/${encodeURIComponent(hostId)}/sftp/write`, { view });
+    return request(url, {
+      method: 'PUT',
+      viewAttempt: view,
+      body: JSON.stringify({ path, content }),
+    });
+  },
+
+  hostMetrics(
+    view: ViewMode,
+    hostId: string,
+  ): Promise<{
+    ok: boolean;
+    detail: string;
+    cpu_pct: number | null;
+    mem_used_mb: number | null;
+    mem_total_mb: number | null;
+    mem_pct: number | null;
+    disk_pct: number | null;
+    load_avg: string;
+    uptime: string;
+  }> {
+    const url = buildUrl(`/api/terminals/hosts/${encodeURIComponent(hostId)}/metrics`, { view });
+    return request(url, { viewAttempt: view });
+  },
+
   runCommand(
     view: ViewMode,
     hostId: string,
@@ -1847,6 +2255,30 @@ export const agentsApi = {
     });
   },
 
+  generateDraft(
+    view: ViewMode,
+    payload: { goal: string; provider_id?: string | null },
+  ): Promise<{
+    name: string;
+    slug: string;
+    icon: string;
+    description: string;
+    when_to_call: string;
+    system_prompt: string;
+    model: string;
+    is_fallback: boolean;
+  }> {
+    const url = buildUrl('/api/agents/generate-draft', { view });
+    return request(url, {
+      method: 'POST',
+      viewAttempt: view,
+      body: JSON.stringify({
+        goal: payload.goal,
+        provider_id: payload.provider_id ?? null,
+      }),
+    });
+  },
+
   toggle(view: ViewMode, id: string, isEnabled: boolean): Promise<AgentProfileItem> {
     const url = buildUrl(`/api/agents/${encodeURIComponent(id)}`, { view });
     return request<AgentProfileItem>(url, {
@@ -1905,6 +2337,20 @@ export const notificationsApi = {
 };
 
 export const llmProvidersApi = {
+  discoverOllama(
+    view: ViewMode,
+    baseUrl = 'http://127.0.0.1:11434',
+  ): Promise<{
+    reachable: boolean;
+    base_url: string;
+    openai_base_url: string;
+    models: Array<{ name: string; size_gb: number; family: string; parameter_size: string }>;
+    detail: string;
+  }> {
+    const url = buildUrl('/api/llm-providers/ollama/discover', { view, base_url: baseUrl });
+    return request(url, { viewAttempt: view });
+  },
+
   list(view: ViewMode): Promise<LLMProviderListResponse> {
     const url = buildUrl('/api/llm-providers', { view });
     return request<LLMProviderListResponse>(url, { viewAttempt: view });

@@ -10,7 +10,18 @@ from uuid import UUID
 
 import asyncssh
 
-from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+    status,
+)
 from fastapi.responses import ORJSONResponse, Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,6 +40,9 @@ from app.models.terminal import (
 )
 from app.models.user import User
 from app.schemas.terminal import (
+    SftpListResponse,
+    SftpMkdirRequest,
+    SftpWriteTextRequest,
     TerminalCommandAuditItem,
     TerminalCommandListResponse,
     TerminalCommandRunRequest,
@@ -38,6 +52,7 @@ from app.schemas.terminal import (
     TerminalHostCreateRequest,
     TerminalHostItem,
     TerminalHostListResponse,
+    TerminalHostMetricsResponse,
     TerminalHostTestResponse,
     TerminalHostUpdateRequest,
     TerminalPlanCreateRequest,
@@ -228,6 +243,189 @@ async def test_host(
         server_version=str(result.get("server_version", "")),
         latency_ms=latency_ms,
     )
+
+
+# ----------------------------------------------------------------------- SFTP
+
+
+@router.get("/hosts/{host_id}/sftp/list", response_model=SftpListResponse)
+async def sftp_list_dir(
+    host_id: UUID,
+    path: str = Query(default=".", max_length=2000),
+    scope: ViewScope = Depends(resolve_view_scope),
+    db: AsyncSession = Depends(get_db),
+) -> SftpListResponse:
+    host = await _get_host_or_404(db, host_id, scope)
+    try:
+        res = await ssh_service.sftp_list(host, path)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=f"SFTP 列目录失败：{exc}"
+        ) from exc
+    return SftpListResponse(**res)
+
+
+@router.get("/hosts/{host_id}/sftp/download")
+async def sftp_download_file(
+    host_id: UUID,
+    path: str = Query(..., min_length=1, max_length=2000),
+    scope: ViewScope = Depends(resolve_view_scope),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    from urllib.parse import quote
+
+    host = await _get_host_or_404(db, host_id, scope)
+    try:
+        filename, data = await ssh_service.sftp_download(host, path)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=f"SFTP 下载失败：{exc}"
+        ) from exc
+    encoded = quote(filename)
+    return Response(
+        content=data,
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{encoded}"},
+    )
+
+
+@router.post("/hosts/{host_id}/sftp/upload")
+async def sftp_upload_file(
+    host_id: UUID,
+    path: str = Form(default="."),
+    file: UploadFile = File(...),
+    scope: ViewScope = Depends(resolve_view_scope),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, object]:
+    host = await _get_host_or_404(db, host_id, scope)
+    raw = await file.read()
+    filename = file.filename or "upload.bin"
+    try:
+        res = await ssh_service.sftp_upload(host, path, filename, raw)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=f"SFTP 上传失败：{exc}"
+        ) from exc
+    await _record_command(
+        owner_id=scope.user.id,
+        host_id=host.id,
+        session_id=None,
+        command=f"sftp put {filename} -> {res['path']} ({res['size']}B)",
+        source="manual",
+        risk_level="safe",
+        result_action="executed",
+        db=db,
+    )
+    return res
+
+
+@router.post("/hosts/{host_id}/sftp/mkdir")
+async def sftp_create_dir(
+    host_id: UUID,
+    payload: SftpMkdirRequest,
+    scope: ViewScope = Depends(resolve_view_scope),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, object]:
+    host = await _get_host_or_404(db, host_id, scope)
+    try:
+        return await ssh_service.sftp_mkdir(host, payload.path, payload.name)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=f"SFTP 创建目录失败：{exc}"
+        ) from exc
+
+
+@router.delete("/hosts/{host_id}/sftp/entry")
+async def sftp_delete_entry(
+    host_id: UUID,
+    path: str = Query(..., min_length=1, max_length=2000),
+    scope: ViewScope = Depends(resolve_view_scope),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, object]:
+    host = await _get_host_or_404(db, host_id, scope)
+    try:
+        res = await ssh_service.sftp_delete(host, path)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=f"SFTP 删除失败：{exc}"
+        ) from exc
+    await _record_command(
+        owner_id=scope.user.id,
+        host_id=host.id,
+        session_id=None,
+        command=f"sftp rm {res['path']}",
+        source="manual",
+        risk_level="confirm",
+        result_action="executed",
+        db=db,
+    )
+    return res
+
+
+@router.get("/hosts/{host_id}/sftp/read")
+async def sftp_read_text_file(
+    host_id: UUID,
+    path: str = Query(..., min_length=1, max_length=2000),
+    scope: ViewScope = Depends(resolve_view_scope),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, object]:
+    host = await _get_host_or_404(db, host_id, scope)
+    try:
+        return await ssh_service.sftp_read_text(host, path)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=f"SFTP 读取失败：{exc}"
+        ) from exc
+
+
+@router.put("/hosts/{host_id}/sftp/write")
+async def sftp_write_text_file(
+    host_id: UUID,
+    payload: SftpWriteTextRequest,
+    scope: ViewScope = Depends(resolve_view_scope),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, object]:
+    host = await _get_host_or_404(db, host_id, scope)
+    try:
+        res = await ssh_service.sftp_write_text(host, payload.path, payload.content)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=f"SFTP 保存失败：{exc}"
+        ) from exc
+    await _record_command(
+        owner_id=scope.user.id,
+        host_id=host.id,
+        session_id=None,
+        command=f"sftp edit-save {res['path']} ({res['size']}B)",
+        source="manual",
+        risk_level="confirm",
+        result_action="executed",
+        db=db,
+    )
+    return res
+
+
+@router.get("/hosts/{host_id}/metrics", response_model=TerminalHostMetricsResponse)
+async def get_host_metrics(
+    host_id: UUID,
+    scope: ViewScope = Depends(resolve_view_scope),
+    db: AsyncSession = Depends(get_db),
+) -> TerminalHostMetricsResponse:
+    host = await _get_host_or_404(db, host_id, scope)
+    res = await ssh_service.fetch_host_metrics(host)
+    return TerminalHostMetricsResponse(**res)
 
 
 # ------------------------------------------------------------ command channel
@@ -704,17 +902,27 @@ async def terminal_ws(
         await websocket.close(code=4401)
         return
 
+    # Accept WebSocket immediately so the client never hangs during slow SSH handshakes
+    await websocket.accept()
+    try:
+        await websocket.send_text(
+            json.dumps({"type": "status", "message": f"正在连接 {host.username}@{host.host}:{host.port}..."}, ensure_ascii=False)
+        )
+    except Exception:
+        return
+
     try:
         pty = await ssh_service.open_pty(host, cols=cols, rows=rows)
     except Exception as exc:
-        await websocket.accept()
-        await websocket.send_text(
-            json.dumps({"type": "error", "message": f"SSH 连接失败：{exc}"}, ensure_ascii=False)
-        )
-        await websocket.close(code=1011)
+        try:
+            await websocket.send_text(
+                json.dumps({"type": "error", "message": f"SSH 连接失败：{exc}"}, ensure_ascii=False)
+            )
+            await websocket.close(code=1011)
+        except Exception:
+            pass
         return
 
-    await websocket.accept()
     async with async_session_factory() as db:
         session_row = TerminalSession(host_id=host.id, owner_id=user.id, status="active")
         db.add(session_row)
@@ -728,45 +936,104 @@ async def terminal_ws(
         )
     )
 
-    # PTY input line sniffer for audit (manual keystrokes are recorded, never blocked)
-    pending_line: list[str] = []
+    import asyncio
+    import codecs
 
-    async def _pump_output() -> None:
+    # PTY input line sniffer for audit (manual keystrokes are audited asynchronously, never blocking input)
+    pending_line: list[str] = []
+    audit_queue: asyncio.Queue[tuple[str, str, str, str] | None] = asyncio.Queue(maxsize=256)
+    ws_send_lock = asyncio.Lock()
+
+    async def _ws_send(payload: dict[str, object]) -> None:
+        async with ws_send_lock:
+            await websocket.send_text(json.dumps(payload, ensure_ascii=False))
+
+    async def _audit_worker() -> None:
+        while True:
+            item = await audit_queue.get()
+            if item is None:
+                audit_queue.task_done()
+                break
+            cmd_text, source, risk_level, action = item
+            try:
+                async with async_session_factory() as db:
+                    await _record_command(
+                        db=db,
+                        owner_id=user.id,
+                        host_id=host.id,
+                        session_id=session_id,
+                        command=cmd_text,
+                        source=source,
+                        risk_level=risk_level,
+                        result_action=action,
+                    )
+            except Exception as exc:
+                logger.warning("terminal audit write failed: %s", exc)
+            finally:
+                audit_queue.task_done()
+
+    def _enqueue_audit(cmd_text: str, source: str, risk_level: str, action: str) -> None:
+        try:
+            audit_queue.put_nowait((cmd_text, source, risk_level, action))
+        except asyncio.QueueFull:
+            logger.warning("terminal audit queue full, dropping oldest/excess audit entry")
+
+    async def _pump_stream(stream_reader: object, *, notify_close: bool) -> None:
+        decoder = codecs.getincrementaldecoder("utf-8")("replace")
         try:
             while not pty.closed:
-                data = await pty.reader.read(4096)
+                data = await stream_reader.read(16384)  # type: ignore[attr-defined]
                 if not data:
                     break
                 if isinstance(data, str):
                     chunk = data
                 else:
-                    chunk = data.decode("utf-8", errors="replace")
-                await websocket.send_text(
-                    json.dumps({"type": "output", "data": chunk}, ensure_ascii=False)
-                )
+                    chunk = decoder.decode(data, final=False)
+
+                # Micro-batch bursty output (up to ~8ms / 64KB) while flushing interactive single-keystroke echoes immediately
+                if len(chunk) >= 512:
+                    parts = [chunk]
+                    total_len = len(chunk)
+                    deadline = time.monotonic() + 0.008
+                    while total_len < 65536 and time.monotonic() < deadline and not pty.closed:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            break
+                        try:
+                            more = await asyncio.wait_for(
+                                stream_reader.read(16384), timeout=remaining  # type: ignore[attr-defined]
+                            )
+                        except asyncio.TimeoutError:
+                            break
+                        if not more:
+                            break
+                        decoded_more = more if isinstance(more, str) else decoder.decode(more, final=False)
+                        if decoded_more:
+                            parts.append(decoded_more)
+                            total_len += len(decoded_more)
+                    chunk = "".join(parts)
+
+                if chunk:
+                    await _ws_send({"type": "output", "data": chunk})
+            tail = decoder.decode(b"", final=True)
+            if tail:
+                await _ws_send({"type": "output", "data": tail})
+        except asyncio.CancelledError:
+            raise
         except Exception:
             pass
-        try:
-            await websocket.send_text(json.dumps({"type": "closed"}, ensure_ascii=False))
-        except Exception:
-            pass
+        if notify_close:
+            try:
+                await _ws_send({"type": "closed"})
+            except Exception:
+                pass
 
-    import asyncio
-
-    pump_task = asyncio.create_task(_pump_output())
-
-    async def _audit_manual_line(line: str) -> None:
-        text = line.strip()
-        if not text:
-            return
-        classification = classify_command(text)
-        async with async_session_factory() as db:
-            await _record_command(
-                db=db,
-                owner_id=user.id, host_id=host.id, session_id=session_id,
-                command=text, source="manual", risk_level=str(classification["risk_level"]),
-                result_action="executed",
-            )
+    pump_tasks: list[asyncio.Task[None]] = [
+        asyncio.create_task(_pump_stream(pty.reader, notify_close=True))
+    ]
+    if pty.stderr is not None:
+        pump_tasks.append(asyncio.create_task(_pump_stream(pty.stderr, notify_close=False)))
+    audit_task = asyncio.create_task(_audit_worker())
 
     try:
         while True:
@@ -777,21 +1044,28 @@ async def terminal_ws(
                 continue
             msg_type = message.get("type")
 
-            if msg_type == "input":
+            if msg_type == "ping":
+                await _ws_send({"type": "pong", "ts": message.get("ts")})
+            elif msg_type == "input":
                 data = str(message.get("data", ""))
                 if data:
-                    pty.writer.write(data)
-                    # accumulate the current line for auditing
+                    ssh_service.write_pty(pty, data)
+                    # accumulate the current line for non-blocking background auditing
                     for ch in data:
                         if ch in ("\r", "\n"):
-                            line = "".join(pending_line)
+                            line = "".join(pending_line).strip()
                             pending_line.clear()
-                            if line.strip():
-                                await _audit_manual_line(line)
+                            if line:
+                                classification = classify_command(line)
+                                _enqueue_audit(
+                                    line, "manual", str(classification["risk_level"]), "executed"
+                                )
                         elif ch == "\x7f":  # backspace
                             if pending_line:
                                 pending_line.pop()
-                        else:
+                        elif ch in ("\x03", "\x15"):  # Ctrl+C / Ctrl+U
+                            pending_line.clear()
+                        elif len(pending_line) < 4096:
                             pending_line.append(ch)
             elif msg_type == "resize":
                 ssh_service.resize_pty(
@@ -803,41 +1077,33 @@ async def terminal_ws(
                 if command:
                     classification = classify_command(command)
                     if classification["risk_level"] == "dangerous":
-                        await websocket.send_text(
-                            json.dumps(
-                                {
-                                    "type": "blocked",
-                                    "command": command,
-                                    "reason": f"高危命令已拦截：{classification['reason']}",
-                                },
-                                ensure_ascii=False,
-                            )
+                        await _ws_send(
+                            {
+                                "type": "blocked",
+                                "command": command,
+                                "reason": f"高危命令已拦截：{classification['reason']}",
+                            }
                         )
-                        async with async_session_factory() as db:
-                            await _record_command(
-                                db=db,
-                                owner_id=user.id, host_id=host.id, session_id=session_id,
-                                command=command, source="agent",
-                                risk_level="dangerous", result_action="blocked",
-                            )
+                        _enqueue_audit(command, "agent", "dangerous", "blocked")
                         continue
-                    pty.writer.write(command + "\n")
+                    ssh_service.write_pty(pty, command + "\n")
                     pending_line.clear()
-                    async with async_session_factory() as db:
-                        await _record_command(
-                            db=db,
-                            owner_id=user.id, host_id=host.id, session_id=session_id,
-                            command=command, source="agent",
-                            risk_level=str(classification["risk_level"]),
-                            result_action="executed",
-                        )
+                    _enqueue_audit(
+                        command, "agent", str(classification["risk_level"]), "executed"
+                    )
     except WebSocketDisconnect:
         pass
     except Exception as exc:  # pragma: no cover - defensive bridge guard
         logger.warning("terminal ws bridge error: %s", exc)
     finally:
-        pump_task.cancel()
+        for t in pump_tasks:
+            t.cancel()
         ssh_service.close_pty(pty)
+        try:
+            audit_queue.put_nowait(None)
+            await asyncio.wait_for(audit_task, timeout=2.0)
+        except Exception:
+            audit_task.cancel()
         try:
             async with async_session_factory() as db:
                 res = await db.execute(

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -14,6 +15,7 @@ import {
 import { useView } from '../contexts/ViewContext';
 import { ApiError, evalApi } from '../lib/api';
 import { formatRelativeTime } from '../lib/utils';
+import { AgentTraceReplayPanel } from '../components/arena/AgentTraceReplayPanel';
 import { ReviewMetrics, VerificationSetup } from '../components/reviews/VerificationPanel';
 import { VerificationOptions, EvalCase, EvalLeaderboardEntry, EvalRun, EvalStats } from '../types';
 
@@ -67,6 +69,7 @@ export const ArenaPage: React.FC = () => {
 
   const [exportPipeline, setExportPipeline] = useState<string>('');
   const [exporting, setExporting] = useState(false);
+  const [activeTab, setActiveTab] = useState<'arena' | 'traces'>('arena');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -197,6 +200,42 @@ export const ArenaPage: React.FC = () => {
         </button>
       </header>
 
+      {/* Tab Switcher: Model Arena | Agent Execution Replay & Bad Case Eval Loop */}
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2.5 dark:border-zinc-800">
+        <button
+          type="button"
+          onClick={() => setActiveTab('arena')}
+          data-testid="arena-tab-eval"
+          className={[
+            'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
+            activeTab === 'arena'
+              ? 'bg-indigo-600 text-white'
+              : 'text-slate-600 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800',
+          ].join(' ')}
+        >
+          <Trophy className="h-3.5 w-3.5" />
+          模型竞技场与黄金集 ({cases.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('traces')}
+          data-testid="arena-tab-traces"
+          className={[
+            'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
+            activeTab === 'traces'
+              ? 'bg-indigo-600 text-white'
+              : 'text-slate-600 hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800',
+          ].join(' ')}
+        >
+          <Activity className="h-3.5 w-3.5" />
+          Agent 执行回放与 Bad Case 闭环
+        </button>
+      </div>
+
+      {activeTab === 'traces' ? (
+        <AgentTraceReplayPanel onPromotedToEval={() => void load()} />
+      ) : (
+        <>
       {error && (
         <div
           data-testid="arena-error"
@@ -653,6 +692,8 @@ export const ArenaPage: React.FC = () => {
               </div>
             )}
           </section>
+        </>
+      )}
         </>
       )}
     </div>

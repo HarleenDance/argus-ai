@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Generic, Literal, TypeVar
 from uuid import UUID
+from weakref import WeakKeyDictionary
 
 import httpx
 from pydantic import BaseModel, ValidationError
@@ -196,6 +197,51 @@ def provider_from_row(row: LLMProvider) -> ProviderOverride:
         input_cost_per_1m=float(row.input_cost_per_1m or 0.0),
         output_cost_per_1m=float(row.output_cost_per_1m or 0.0),
     )
+
+
+async def resolve_provider_by_id(
+    db: AsyncSession,
+    user_id: UUID,
+    provider_id: UUID,
+) -> ProviderOverride | None:
+    """Resolve a specific BYOK provider strictly scoped to the calling user."""
+    row = (
+        await db.execute(
+            select(LLMProvider).where(
+                LLMProvider.id == provider_id,
+                LLMProvider.owner_id == user_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None or not row.model.strip() or not row.base_url.strip():
+        return None
+    return provider_from_row(row)
+
+
+_SHARED_HTTP_CLIENTS: WeakKeyDictionary[
+    asyncio.AbstractEventLoop, dict[float, httpx.AsyncClient]
+] = WeakKeyDictionary()
+
+
+def _get_shared_http_client(timeout_seconds: float) -> httpx.AsyncClient:
+    """Reuse a keep-alive httpx.AsyncClient per (event loop, timeout) to eliminate repeat TLS handshakes."""
+    loop = asyncio.get_running_loop()
+    bucket = _SHARED_HTTP_CLIENTS.get(loop)
+    if bucket is None:
+        bucket = {}
+        _SHARED_HTTP_CLIENTS[loop] = bucket
+    client = bucket.get(timeout_seconds)
+    if client is None or client.is_closed:
+        client = httpx.AsyncClient(
+            timeout=httpx.Timeout(timeout_seconds),
+            limits=httpx.Limits(
+                max_connections=40,
+                max_keepalive_connections=20,
+                keepalive_expiry=60.0,
+            ),
+        )
+        bucket[timeout_seconds] = client
+    return client
 
 
 async def resolve_active_provider(
@@ -542,7 +588,7 @@ class LLMClient:
         endpoint = f"{resolved_base_url.rstrip('/')}/chat/completions"
         max_retries = 0 if max_output_tokens else max(0, int(settings.LLM_MAX_RETRIES))
         total_attempts = max_retries + 1
-        timeout = httpx.Timeout(float(settings.LLM_TIMEOUT_SECONDS))
+        timeout_seconds = float(settings.LLM_TIMEOUT_SECONDS)
         use_response_format = True
 
         t_start = time.perf_counter()
@@ -550,138 +596,138 @@ class LLMClient:
         last_status_code: int | None = None
         attempts_made = 0
 
-        async with httpx.AsyncClient(timeout=timeout) as http_client:
-            for attempt in range(total_attempts):
-                attempts_made = attempt + 1
-                payload: dict[str, Any] = {
-                    "model": resolved_model,
-                    "messages": messages,
-                    "temperature": temperature,
-                }
-                if use_response_format:
-                    payload["response_format"] = {"type": "json_object"}
-                if max_output_tokens:
-                    payload["max_tokens"] = max_output_tokens
+        http_client = _get_shared_http_client(timeout_seconds)
+        for attempt in range(total_attempts):
+            attempts_made = attempt + 1
+            payload: dict[str, Any] = {
+                "model": resolved_model,
+                "messages": messages,
+                "temperature": temperature,
+            }
+            if use_response_format:
+                payload["response_format"] = {"type": "json_object"}
+            if max_output_tokens:
+                payload["max_tokens"] = max_output_tokens
 
-                try:
+            try:
+                resp = await http_client.post(
+                    endpoint,
+                    headers=_request_headers(api_key),
+                    json=payload,
+                )
+                if (
+                    resp.status_code == 400
+                    and not max_output_tokens
+                    and use_response_format
+                    and "response_format" in resp.text.lower()
+                ):
+                    use_response_format = False
+                    payload_without_rf = dict(payload)
+                    payload_without_rf.pop("response_format", None)
                     resp = await http_client.post(
                         endpoint,
                         headers=_request_headers(api_key),
-                        json=payload,
+                        json=payload_without_rf,
                     )
-                    if (
-                        resp.status_code == 400
-                        and not max_output_tokens
-                        and use_response_format
-                        and "response_format" in resp.text.lower()
-                    ):
-                        use_response_format = False
-                        payload_without_rf = dict(payload)
-                        payload_without_rf.pop("response_format", None)
-                        resp = await http_client.post(
-                            endpoint,
-                            headers=_request_headers(api_key),
-                            json=payload_without_rf,
-                        )
-                    last_status_code = resp.status_code
+                last_status_code = resp.status_code
 
-                    if resp.status_code in (401, 403):
-                        last_error = f"LLM authentication failed (HTTP {resp.status_code})"
-                        break
+                if resp.status_code in (401, 403):
+                    last_error = f"LLM authentication failed (HTTP {resp.status_code})"
+                    break
 
-                    if resp.status_code == 429 or resp.status_code >= 500:
-                        last_error = f"LLM HTTP {resp.status_code}: {resp.text[:300]}"
-                        if attempt < total_attempts - 1:
-                            await asyncio.sleep(0.5 * (2**attempt))
-                            continue
-                        break
-
-                    if resp.status_code >= 400:
-                        last_error = f"LLM HTTP {resp.status_code}: {resp.text[:300]}"
-                        break
-
-                    body = resp.json()
-                    if not isinstance(body, dict):
-                        raise ValueError("LLM response JSON body must be an object")
-                    choices = body.get("choices")
-                    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
-                        raise ValueError("LLM response missing choices[0]")
-                    message_obj = choices[0].get("message")
-                    if not isinstance(message_obj, dict):
-                        raise ValueError("LLM response choices[0].message must be an object")
-                    raw_content = message_obj.get("content")
-                    if not isinstance(raw_content, str) or not raw_content.strip():
-                        raise ValueError("LLM response missing message.content")
-
-                    parsed_dict = _extract_json_dict(raw_content)
-                    validated = response_model.model_validate(parsed_dict)
-
-                    usage_raw = body.get("usage")
-                    if usage_raw is not None and not isinstance(usage_raw, dict):
-                        raise ValueError("LLM response usage must be an object")
-                    usage: dict[str, Any] = usage_raw if isinstance(usage_raw, dict) else {}
-
-                    heuristic_prompt = max(1, _heuristic_prompt_chars(messages) // 4)
-                    heuristic_completion = max(1, len(raw_content) // 4)
-                    prompt_tokens = _coerce_token_count(usage.get("prompt_tokens"), heuristic_prompt)
-                    completion_tokens = _coerce_token_count(
-                        usage.get("completion_tokens"), heuristic_completion
-                    )
-                    total_tokens = _coerce_token_count(
-                        usage.get("total_tokens"), prompt_tokens + completion_tokens
-                    )
-                    cost_usd = _compute_cost_usd(
-                        prompt_tokens,
-                        completion_tokens,
-                        input_rate=input_rate,
-                        output_rate=output_rate,
-                    )
-                    latency_ms = max(0, int((time.perf_counter() - t_start) * 1000))
-                    model_name = str(body.get("model") or resolved_model)
-
-                    res = LLMStructuredResult(
-                        data=validated,
-                        model=model_name,
-                        prompt_tokens=prompt_tokens,
-                        completion_tokens=completion_tokens,
-                        total_tokens=total_tokens,
-                        estimated_cost_usd=cost_usd,
-                        latency_ms=latency_ms,
-                        is_fallback=False,
-                        status="success",
-                        error_message=None,
-                    )
-                    await self._record_usage_log(
-                        db,
-                        user_id=user_id,
-                        review_id=review_id,
-                        issue_id=issue_id,
-                        operation=operation,
-                        model=model_name,
-                        prompt_tokens=prompt_tokens,
-                        completion_tokens=completion_tokens,
-                        total_tokens=total_tokens,
-                        estimated_cost_usd=cost_usd,
-                        latency_ms=latency_ms,
-                        status="success",
-                        is_fallback=False,
-                        error_message=None,
-                        swallow_errors=fallback_on_error,
-                    )
-                    return res
-
-                except (
-                    httpx.TimeoutException,
-                    httpx.RequestError,
-                    json.JSONDecodeError,
-                    ValidationError,
-                    ValueError,
-                ) as exc:
-                    last_error = f"{type(exc).__name__}: {exc}"
+                if resp.status_code == 429 or resp.status_code >= 500:
+                    last_error = f"LLM HTTP {resp.status_code}: {resp.text[:300]}"
                     if attempt < total_attempts - 1:
                         await asyncio.sleep(0.5 * (2**attempt))
                         continue
                     break
+
+                if resp.status_code >= 400:
+                    last_error = f"LLM HTTP {resp.status_code}: {resp.text[:300]}"
+                    break
+
+                body = resp.json()
+                if not isinstance(body, dict):
+                    raise ValueError("LLM response JSON body must be an object")
+                choices = body.get("choices")
+                if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+                    raise ValueError("LLM response missing choices[0]")
+                message_obj = choices[0].get("message")
+                if not isinstance(message_obj, dict):
+                    raise ValueError("LLM response choices[0].message must be an object")
+                raw_content = message_obj.get("content")
+                if not isinstance(raw_content, str) or not raw_content.strip():
+                    raise ValueError("LLM response missing message.content")
+
+                parsed_dict = _extract_json_dict(raw_content)
+                validated = response_model.model_validate(parsed_dict)
+
+                usage_raw = body.get("usage")
+                if usage_raw is not None and not isinstance(usage_raw, dict):
+                    raise ValueError("LLM response usage must be an object")
+                usage: dict[str, Any] = usage_raw if isinstance(usage_raw, dict) else {}
+
+                heuristic_prompt = max(1, _heuristic_prompt_chars(messages) // 4)
+                heuristic_completion = max(1, len(raw_content) // 4)
+                prompt_tokens = _coerce_token_count(usage.get("prompt_tokens"), heuristic_prompt)
+                completion_tokens = _coerce_token_count(
+                    usage.get("completion_tokens"), heuristic_completion
+                )
+                total_tokens = _coerce_token_count(
+                    usage.get("total_tokens"), prompt_tokens + completion_tokens
+                )
+                cost_usd = _compute_cost_usd(
+                    prompt_tokens,
+                    completion_tokens,
+                    input_rate=input_rate,
+                    output_rate=output_rate,
+                )
+                latency_ms = max(0, int((time.perf_counter() - t_start) * 1000))
+                model_name = str(body.get("model") or resolved_model)
+
+                res = LLMStructuredResult(
+                    data=validated,
+                    model=model_name,
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    total_tokens=total_tokens,
+                    estimated_cost_usd=cost_usd,
+                    latency_ms=latency_ms,
+                    is_fallback=False,
+                    status="success",
+                    error_message=None,
+                )
+                await self._record_usage_log(
+                    db,
+                    user_id=user_id,
+                    review_id=review_id,
+                    issue_id=issue_id,
+                    operation=operation,
+                    model=model_name,
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    total_tokens=total_tokens,
+                    estimated_cost_usd=cost_usd,
+                    latency_ms=latency_ms,
+                    status="success",
+                    is_fallback=False,
+                    error_message=None,
+                    swallow_errors=fallback_on_error,
+                )
+                return res
+
+            except (
+                httpx.TimeoutException,
+                httpx.RequestError,
+                json.JSONDecodeError,
+                ValidationError,
+                ValueError,
+            ) as exc:
+                last_error = f"{type(exc).__name__}: {exc}"
+                if attempt < total_attempts - 1:
+                    await asyncio.sleep(0.5 * (2**attempt))
+                    continue
+                break
 
         latency_ms = max(0, int((time.perf_counter() - t_start) * 1000))
 
@@ -823,114 +869,114 @@ class LLMClient:
         endpoint = f"{resolved_base_url.rstrip('/')}/chat/completions"
         max_retries = max(0, int(settings.LLM_MAX_RETRIES))
         total_attempts = max_retries + 1
-        timeout = httpx.Timeout(float(settings.LLM_TIMEOUT_SECONDS))
+        timeout_seconds = float(settings.LLM_TIMEOUT_SECONDS)
 
         t_start = time.perf_counter()
         last_error = "Unknown LLM invocation error"
 
-        async with httpx.AsyncClient(timeout=timeout) as http_client:
-            for attempt in range(total_attempts):
-                attempts_made = attempt + 1
-                payload: dict[str, Any] = {
-                    "model": resolved_model,
-                    "messages": messages,
-                    "temperature": temperature,
-                }
-                try:
-                    resp = await http_client.post(
-                        endpoint,
-                        headers=_request_headers(api_key),
-                        json=payload,
-                    )
+        http_client = _get_shared_http_client(timeout_seconds)
+        for attempt in range(total_attempts):
+            attempts_made = attempt + 1
+            payload: dict[str, Any] = {
+                "model": resolved_model,
+                "messages": messages,
+                "temperature": temperature,
+            }
+            try:
+                resp = await http_client.post(
+                    endpoint,
+                    headers=_request_headers(api_key),
+                    json=payload,
+                )
 
-                    if resp.status_code == 429 or resp.status_code >= 500:
-                        last_error = f"LLM HTTP {resp.status_code}: {resp.text[:300]}"
-                        if attempt < total_attempts - 1:
-                            await asyncio.sleep(0.5 * (2**attempt))
-                            continue
-                        break
-
-                    if resp.status_code >= 400:
-                        last_error = f"LLM HTTP {resp.status_code}: {resp.text[:300]}"
-                        break
-
-                    body = resp.json()
-                    if not isinstance(body, dict):
-                        raise ValueError("LLM response JSON body must be an object")
-                    choices = body.get("choices")
-                    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
-                        raise ValueError("LLM response missing choices[0]")
-                    message_obj = choices[0].get("message")
-                    if not isinstance(message_obj, dict):
-                        raise ValueError("LLM response choices[0].message must be an object")
-                    raw_content = message_obj.get("content")
-                    if not isinstance(raw_content, str) or not raw_content.strip():
-                        raise ValueError("LLM response missing message.content")
-
-                    usage_raw = body.get("usage")
-                    usage: dict[str, Any] = usage_raw if isinstance(usage_raw, dict) else {}
-
-                    heuristic_prompt = max(1, _heuristic_prompt_chars(messages) // 4)
-                    heuristic_completion = max(1, len(raw_content) // 4)
-                    prompt_tokens = _coerce_token_count(usage.get("prompt_tokens"), heuristic_prompt)
-                    completion_tokens = _coerce_token_count(
-                        usage.get("completion_tokens"), heuristic_completion
-                    )
-                    total_tokens = _coerce_token_count(
-                        usage.get("total_tokens"), prompt_tokens + completion_tokens
-                    )
-                    cost_usd = _compute_cost_usd(
-                        prompt_tokens,
-                        completion_tokens,
-                        input_rate=input_rate,
-                        output_rate=output_rate,
-                    )
-                    latency_ms = max(0, int((time.perf_counter() - t_start) * 1000))
-                    model_name = str(body.get("model") or resolved_model)
-
-                    res = LLMTextResult(
-                        content=raw_content,
-                        model=model_name,
-                        prompt_tokens=prompt_tokens,
-                        completion_tokens=completion_tokens,
-                        total_tokens=total_tokens,
-                        estimated_cost_usd=cost_usd,
-                        latency_ms=latency_ms,
-                        is_fallback=False,
-                        status="success",
-                        error_message=None,
-                    )
-                    await self._record_usage_log(
-                        db,
-                        user_id=user_id,
-                        review_id=review_id,
-                        issue_id=issue_id,
-                        operation=operation,
-                        model=model_name,
-                        prompt_tokens=prompt_tokens,
-                        completion_tokens=completion_tokens,
-                        total_tokens=total_tokens,
-                        estimated_cost_usd=cost_usd,
-                        latency_ms=latency_ms,
-                        status="success",
-                        is_fallback=False,
-                        error_message=None,
-                        swallow_errors=True,
-                    )
-                    return res
-
-                except (
-                    httpx.TimeoutException,
-                    httpx.RequestError,
-                    json.JSONDecodeError,
-                    ValidationError,
-                    ValueError,
-                ) as exc:
-                    last_error = f"{type(exc).__name__}: {exc}"
+                if resp.status_code == 429 or resp.status_code >= 500:
+                    last_error = f"LLM HTTP {resp.status_code}: {resp.text[:300]}"
                     if attempt < total_attempts - 1:
                         await asyncio.sleep(0.5 * (2**attempt))
                         continue
                     break
+
+                if resp.status_code >= 400:
+                    last_error = f"LLM HTTP {resp.status_code}: {resp.text[:300]}"
+                    break
+
+                body = resp.json()
+                if not isinstance(body, dict):
+                    raise ValueError("LLM response JSON body must be an object")
+                choices = body.get("choices")
+                if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+                    raise ValueError("LLM response missing choices[0]")
+                message_obj = choices[0].get("message")
+                if not isinstance(message_obj, dict):
+                    raise ValueError("LLM response choices[0].message must be an object")
+                raw_content = message_obj.get("content")
+                if not isinstance(raw_content, str) or not raw_content.strip():
+                    raise ValueError("LLM response missing message.content")
+
+                usage_raw = body.get("usage")
+                usage: dict[str, Any] = usage_raw if isinstance(usage_raw, dict) else {}
+
+                heuristic_prompt = max(1, _heuristic_prompt_chars(messages) // 4)
+                heuristic_completion = max(1, len(raw_content) // 4)
+                prompt_tokens = _coerce_token_count(usage.get("prompt_tokens"), heuristic_prompt)
+                completion_tokens = _coerce_token_count(
+                    usage.get("completion_tokens"), heuristic_completion
+                )
+                total_tokens = _coerce_token_count(
+                    usage.get("total_tokens"), prompt_tokens + completion_tokens
+                )
+                cost_usd = _compute_cost_usd(
+                    prompt_tokens,
+                    completion_tokens,
+                    input_rate=input_rate,
+                    output_rate=output_rate,
+                )
+                latency_ms = max(0, int((time.perf_counter() - t_start) * 1000))
+                model_name = str(body.get("model") or resolved_model)
+
+                res = LLMTextResult(
+                    content=raw_content,
+                    model=model_name,
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    total_tokens=total_tokens,
+                    estimated_cost_usd=cost_usd,
+                    latency_ms=latency_ms,
+                    is_fallback=False,
+                    status="success",
+                    error_message=None,
+                )
+                await self._record_usage_log(
+                    db,
+                    user_id=user_id,
+                    review_id=review_id,
+                    issue_id=issue_id,
+                    operation=operation,
+                    model=model_name,
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    total_tokens=total_tokens,
+                    estimated_cost_usd=cost_usd,
+                    latency_ms=latency_ms,
+                    status="success",
+                    is_fallback=False,
+                    error_message=None,
+                    swallow_errors=True,
+                )
+                return res
+
+            except (
+                httpx.TimeoutException,
+                httpx.RequestError,
+                json.JSONDecodeError,
+                ValidationError,
+                ValueError,
+            ) as exc:
+                last_error = f"{type(exc).__name__}: {exc}"
+                if attempt < total_attempts - 1:
+                    await asyncio.sleep(0.5 * (2**attempt))
+                    continue
+                break
 
         latency_ms = max(0, int((time.perf_counter() - t_start) * 1000))
         logger.warning(
