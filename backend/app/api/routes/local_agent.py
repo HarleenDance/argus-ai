@@ -50,6 +50,9 @@ _SIMPLE_GIT_ACTIONS: dict[str, list[str]] = {
     "stage": ["git", "add", "-A"],
     "branch": ["git", "branch", "--format=%(refname:short)"],
     "pull": ["git", "pull", "--ff-only"],
+    "pull_merge": ["git", "pull", "--no-rebase"],
+    "merge_abort": ["git", "merge", "--abort"],
+    "merge_continue": ["git", "commit", "--no-edit"],
     "push": ["git", "push"],
 }
 
@@ -67,7 +70,11 @@ GitActionLiteral = Literal[
     "commit",
     "branch",
     "checkout",
+    "merge",
+    "merge_abort",
+    "merge_continue",
     "pull",
+    "pull_merge",
     "push",
 ]
 
@@ -271,9 +278,15 @@ async def run_local_git(
 
     if action == "checkout":
         branch = (payload.branch or "").strip()
-        if not branch or not re.fullmatch(r"[A-Za-z0-9._\-/]+", branch):
+        if not branch or branch.startswith("-") or not re.fullmatch(r"[A-Za-z0-9._\-/]+", branch):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="分支名称不合法")
         return await asyncio.to_thread(_run_subprocess, ["git", "checkout", branch], cwd, shell=False)
+
+    if action == "merge":
+        branch = (payload.branch or "").strip()
+        if not branch or branch.startswith("-") or not re.fullmatch(r"[A-Za-z0-9._\-/]+", branch):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="待合并的分支名称不合法")
+        return await asyncio.to_thread(_run_subprocess, ["git", "merge", "--no-ff", branch], cwd, shell=False)
 
     if action == "diff_file":
         rel = _validate_rel_filepath(payload.filePath)

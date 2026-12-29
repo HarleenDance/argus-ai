@@ -119,7 +119,11 @@ class SandboxPolicy {
       'unstage_file',
       'discard_file',
       'checkout',
+      'merge',
+      'merge_abort',
+      'merge_continue',
       'pull',
+      'pull_merge',
       'push',
     ]);
     if (!preset.allowGitWrite && mutating.has(action)) {

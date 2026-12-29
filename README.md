@@ -11,9 +11,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HarleenDance/argus-ai/releases/download/v0.60.0/Argus-AI-Setup-0.60.0-x64.exe"><strong>⬇️ Windows 安装包 (v0.60.0)</strong></a> ·
-  <a href="https://github.com/HarleenDance/argus-ai/releases/download/v0.60.0/Argus-AI-Tutorial-zh-CN-0.60.0.mp4"><strong>🎬 5 分钟视频教程 (1080p)</strong></a> ·
-  <a href="https://github.com/HarleenDance/argus-ai/releases/download/v0.60.0/Argus-AI-Guide-zh-CN-0.60.0.pdf">📖 使用手册 PDF</a> ·
+  <a href="https://github.com/HarleenDance/argus-ai/releases/download/v0.60.1/Argus-AI-Setup-0.60.1-x64.exe"><strong>⬇️ Windows 安装包 (v0.60.1)</strong></a> ·
+  <a href="https://github.com/HarleenDance/argus-ai/releases/download/v0.60.1/Argus-AI-Tutorial-zh-CN-0.60.1.mp4"><strong>🎬 5 分钟视频教程 (1080p)</strong></a> ·
+  <a href="https://github.com/HarleenDance/argus-ai/releases/download/v0.60.1/Argus-AI-Guide-zh-CN-0.60.1.pdf">📖 使用手册 PDF</a> ·
   <a href="benchmarks/README.md">公开评测</a> ·
   <a href="#快速启动"><strong>快速启动</strong></a> ·
   <a href="docs/engineering.md">质量工作台</a> ·
@@ -28,10 +28,10 @@
 >
 > | 资源 | 点击直接下载 | 说明 |
 > | :--- | :--- | :--- |
-> | **Windows 独立安装包** | [⬇️ Argus-AI-Setup-0.60.0-x64.exe](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.0/Argus-AI-Setup-0.60.0-x64.exe) | 零依赖单机桌面端，默认管理员 `admin / 123456`（支持 30 天免登录缓存） |
-> | **全流程实战视频教程** | [🎬 Argus-AI-Tutorial-zh-CN-0.60.0.mp4](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.0/Argus-AI-Tutorial-zh-CN-0.60.0.mp4) | 5 分钟 1080p 真实界面演示 + 中文配音硬字幕（[外挂 SRT 字幕](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.0/Argus-AI-Tutorial-zh-CN-0.60.0.srt)） |
-> | **中文图文使用手册** | [📖 Argus-AI-Guide-zh-CN-0.60.0.pdf](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.0/Argus-AI-Guide-zh-CN-0.60.0.pdf) | 完整安装、模型配置与 7 步研发闭环手册（[在线 Markdown 版](docs/USER_GUIDE.md)） |
-> | **完整性校验** | [🔒 SHA256SUMS.txt](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.0/SHA256SUMS.txt) | 全部发布资产 SHA-256 哈希核验（[查看所有版本](https://github.com/HarleenDance/argus-ai/releases/tag/v0.60.0)） |
+> | **Windows 独立安装包** | [⬇️ Argus-AI-Setup-0.60.1-x64.exe](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.1/Argus-AI-Setup-0.60.1-x64.exe) | 零依赖单机桌面端，内置可视化 Git 冲突合并器，默认管理员 `admin / 123456`（支持 30 天免登录缓存） |
+> | **全流程实战视频教程** | [🎬 Argus-AI-Tutorial-zh-CN-0.60.1.mp4](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.1/Argus-AI-Tutorial-zh-CN-0.60.1.mp4) | 5 分钟 1080p 真实界面演示 + 中文配音硬字幕（[外挂 SRT 字幕](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.1/Argus-AI-Tutorial-zh-CN-0.60.1.srt)） |
+> | **中文图文使用手册** | [📖 Argus-AI-Guide-zh-CN-0.60.1.pdf](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.1/Argus-AI-Guide-zh-CN-0.60.1.pdf) | 完整安装、模型配置与 7 步研发闭环手册（[在线 Markdown 版](docs/USER_GUIDE.md)） |
+> | **完整性校验** | [🔒 SHA256SUMS.txt](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.1/SHA256SUMS.txt) | 全部发布资产 SHA-256 哈希核验（[查看所有版本](https://github.com/HarleenDance/argus-ai/releases/tag/v0.60.1)） |
 
 **把一段 Git Diff 变成一份能复核的审查报告。** Argus AI 是可以自己部署的代码审查与研发协作平台。个人开发者可以在提 PR 前定位可疑改动，团队可以把需求、测试结果、提交号和验收意见放在一起，回答“改了什么、谁确认过、后来又改过没有”。
 
@@ -100,11 +100,11 @@
 
 ## 用自己的仓库试一次
 
-**[⬇️ Windows x64 安装包 (v0.60.0)](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.0/Argus-AI-Setup-0.60.0-x64.exe)**　·　**[🎬 5 分钟视频教程](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.0/Argus-AI-Tutorial-zh-CN-0.60.0.mp4)**　·　[安装、校验与卸载](docs/windows-install.md)　·　[配套示例](examples/verification)
+**[⬇️ Windows x64 安装包 (v0.60.1)](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.1/Argus-AI-Setup-0.60.1-x64.exe)**　·　**[🎬 5 分钟视频教程](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.1/Argus-AI-Tutorial-zh-CN-0.60.1.mp4)**　·　[安装、校验与卸载](docs/windows-install.md)　·　[配套示例](examples/verification)
 
-**v0.60.0** 全面升级 AI 工作区（分组智能体与 AI 智能生成弹窗、沙盒三级审批策略、左右气泡对话与代码变更高亮、悬浮极简滚动条），内置零配置同源内嵌终端与 Git 面板、Windows DPAPI 30 天加密免登录缓存，并新增高精度神经语音转写（复用已配置 BYOK 模型，如智谱 `glm-asr-2512` / SenseVoice / Whisper）。
+**v0.60.1** 在 AI 工作区新增 **Git 合并冲突可视化一键合并器**（支持面板一键合并分支、自动识别冲突文件、Monaco 分色高亮冲突块、逐块/批量点选「采用当前 / 采用传入 / 保留两者 / AI 智能合并」以及一键保存 `git add` 与完成合并提交）；同时包含 v0.60.0 全套分组智能体、沙盒三级审批、零配置内嵌终端、30 天 DPAPI 免登录缓存与高精度神经语音转写。
 
-安装版自带 Python 和 SQLite，无需 Docker，全新空库默认管理员 `admin / 123456`（部署到服务器时务必通过环境变量覆盖或登录后立即修改）。安装包尚未购买付费代码签名，下载后请对照 [SHA256SUMS.txt](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.0/SHA256SUMS.txt) 核对哈希。
+安装版自带 Python 和 SQLite，无需 Docker，全新空库默认管理员 `admin / 123456`（部署到服务器时务必通过环境变量覆盖或登录后立即修改）。安装包尚未购买付费代码签名，下载后请对照 [SHA256SUMS.txt](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.1/SHA256SUMS.txt) 核对哈希。
 
 | 选择范围 | 识别影响 | 发起审查 |
 | --- | --- | --- |

@@ -247,7 +247,11 @@ export type GitAction =
   | 'commit'
   | 'branch'
   | 'checkout'
+  | 'merge'
+  | 'merge_abort'
+  | 'merge_continue'
   | 'pull'
+  | 'pull_merge'
   | 'push';
 
 export async function runGit(

@@ -8,9 +8,9 @@ Self-hosted code review and delivery tracking for developers and small teams. Pa
 
 ## Review a local project
 
-[Windows x64 installer (v0.60.0)](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.0/Argus-AI-Setup-0.60.0-x64.exe) · [1080p Walkthrough Video (zh-CN)](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.0/Argus-AI-Tutorial-zh-CN-0.60.0.mp4) · [SHA-256 checksums](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.0/SHA256SUMS.txt) · [Install guide in Chinese](docs/windows-install.md)
+[Windows x64 installer (v0.60.1)](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.1/Argus-AI-Setup-0.60.1-x64.exe) · [1080p Walkthrough Video (zh-CN)](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.1/Argus-AI-Tutorial-zh-CN-0.60.1.mp4) · [SHA-256 checksums](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.1/SHA256SUMS.txt) · [Install guide in Chinese](docs/windows-install.md)
 
-Windows v0.60.0 upgrades the local AI workspace (grouped agents + AI generation modal, sandbox approval modes, visual diff highlighting, zero-setup embedded terminal & Git panel, 30-day DPAPI encrypted login cache, and high-accuracy neural voice transcription reusing your BYOK provider).
+Windows v0.60.1 adds a visual Git merge conflict resolver inside the AI workspace (branch merge, auto-detected conflict files, Monaco colored conflict highlights, one-click Accept Current / Incoming / Both / AI Smart Merge, and one-click stage + complete merge), alongside grouped agents, sandbox approval modes, zero-setup embedded terminal, 30-day DPAPI cached login, and neural voice transcription.
 
 The unsigned Windows build includes Python and SQLite. Register locally, then choose **Quality workspace → Code graph → Local folder**. Select up to 20 source files (500 KB total), load a patch from the same root and inspect callers. Review submission is separate and may incur model charges. The desktop build disables sandbox execution and WebSocket terminals. Uninstalling preserves the local profile.
 

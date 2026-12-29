@@ -1,6 +1,6 @@
 # Windows 安装与项目导入
 
-[⬇️ 下载 Windows x64 安装包 (v0.60.0)](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.0/Argus-AI-Setup-0.60.0-x64.exe) · [🎬 5 分钟教程视频](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.0/Argus-AI-Tutorial-zh-CN-0.60.0.mp4) · [📖 使用手册 PDF](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.0/Argus-AI-Guide-zh-CN-0.60.0.pdf) · [🔒 校验文件](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.0/SHA256SUMS.txt)
+[⬇️ 下载 Windows x64 安装包 (v0.60.1)](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.1/Argus-AI-Setup-0.60.1-x64.exe) · [🎬 5 分钟教程视频](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.1/Argus-AI-Tutorial-zh-CN-0.60.1.mp4) · [📖 使用手册 PDF](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.1/Argus-AI-Guide-zh-CN-0.60.1.pdf) · [🔒 校验文件](https://github.com/HarleenDance/argus-ai/releases/download/v0.60.1/SHA256SUMS.txt)
 
 ## 第一次打开
 
@@ -10,7 +10,7 @@
 4. 进入「质量工作台 → 代码图谱」。随交接包提供的示例可直接选择「示例/orders」目录，勾选 4 个文件，确认导入。再读取「示例/changes.diff」，点击「分析影响」，查看上下游和建议复跑的测试。
 
 ~~~powershell
-Get-FileHash -Algorithm SHA256 .\Argus-AI-Setup-0.60.0-x64.exe
+Get-FileHash -Algorithm SHA256 .\Argus-AI-Setup-0.60.1-x64.exe
 Select-String -Path .\SHA256SUMS.txt -Pattern 'Argus-AI-Setup'
 ~~~
 

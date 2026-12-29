@@ -46,6 +46,9 @@ const SIMPLE_GIT_ACTIONS = {
   stage: ['add', '-A'],
   branch: ['branch', '--format=%(refname:short)'],
   pull: ['pull', '--ff-only'],
+  pull_merge: ['pull', '--no-rebase'],
+  merge_abort: ['merge', '--abort'],
+  merge_continue: ['commit', '--no-edit'],
   push: ['push'],
 };
 
@@ -402,10 +405,17 @@ function registerLocalIpc() {
     }
     if (action === 'checkout') {
       const branch = String(extra?.branch || '').trim();
-      if (!branch || !/^[A-Za-z0-9._\-/]+$/.test(branch)) {
+      if (!branch || branch.startsWith('-') || !/^[A-Za-z0-9._\-/]+$/.test(branch)) {
         return { ok: false, stdout: '', stderr: '分支名称不合法', returncode: 1 };
       }
       return runGitFile(['checkout', branch], safeCwd);
+    }
+    if (action === 'merge') {
+      const branch = String(extra?.branch || '').trim();
+      if (!branch || branch.startsWith('-') || !/^[A-Za-z0-9._\-/]+$/.test(branch)) {
+        return { ok: false, stdout: '', stderr: '待合并的分支名称不合法', returncode: 1 };
+      }
+      return runGitFile(['merge', '--no-ff', branch], safeCwd);
     }
     if (action === 'diff_file') return runGitFile(['diff', 'HEAD', '--', validateRelFilePath(extra?.filePath)], safeCwd);
     if (action === 'show_head') return runGitFile(['show', `HEAD:${validateRelFilePath(extra?.filePath)}`], safeCwd);

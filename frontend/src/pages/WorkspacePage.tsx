@@ -90,6 +90,7 @@ import {
 } from '../lib/workspaceCache';
 import TerminalPanel from '../components/workspace/TerminalPanel';
 import GitPanel from '../components/workspace/GitPanel';
+import { ConflictResolverBar } from '../components/workspace/ConflictResolverBar';
 import DrawioBoard, { DRAWIO_FILE_PATH } from '../components/workspace/DrawioBoard';
 import { loadSavedProjectPath } from '../components/workspace/AgentGate';
 import ChatAssistantPanel from '../components/workspace/ChatAssistantPanel';
@@ -118,8 +119,16 @@ import {
 } from '../lib/workspaceCheckpoints';
 import { PENDING_WORKSPACE_PROMPT_KEY } from '../components/ops/AiOpsDiagnosePanel';
 import { computeCodeChangeSummary } from '../lib/codeChangeHighlight';
+import {
+  buildAiConflictMergePrompt,
+  parseGitConflicts,
+  resolveAllConflicts,
+  resolveConflictBlock,
+  type ConflictResolutionChoice,
+  type GitConflictBlock,
+} from '../lib/gitConflict';
 import { findWorkspaceSymbol, type SymbolMatch } from '../lib/symbolNav';
-import { execCommand } from '../lib/localAgent';
+import { execCommand, runGit } from '../lib/localAgent';
 import {
   AGENT_TOOL_COMMAND,
   AGENT_TOOL_READ,
@@ -445,6 +454,11 @@ export const WorkspacePage: React.FC = () => {
 
   // Monaco inline AI code change highlight preview
   const aiDecorationsRef = useRef<string[]>([]);
+  const conflictDecorationsRef = useRef<string[]>([]);
+  const hadConflictsFileRef = useRef<string | null>(null);
+  const [conflictClearedFileId, setConflictClearedFileId] = useState<string | null>(null);
+  const [stagingConflict, setStagingConflict] = useState(false);
+  const [gitRefreshTick, setGitRefreshTick] = useState(0);
   const [aiHighlightPreview, setAiHighlightPreview] = useState<{
     label: string;
     relPath: string;
@@ -1794,6 +1808,199 @@ export const WorkspacePage: React.FC = () => {
       });
     },
     [selection, buffer],
+  );
+
+  // -------------------------------------------------------------------------
+  // Git Visual Conflict Resolver (VS Code / Cursor style)
+  // -------------------------------------------------------------------------
+  const activeConflicts = useMemo(() => parseGitConflicts(buffer), [buffer]);
+
+  useEffect(() => {
+    const fileId = activeFile?.id ?? null;
+    if (!fileId) {
+      hadConflictsFileRef.current = null;
+      setConflictClearedFileId(null);
+      return;
+    }
+    if (activeConflicts.length > 0) {
+      hadConflictsFileRef.current = fileId;
+      setConflictClearedFileId(null);
+    } else if (hadConflictsFileRef.current === fileId) {
+      setConflictClearedFileId(fileId);
+    }
+  }, [activeFile?.id, activeConflicts.length]);
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    if (activeConflicts.length === 0) {
+      if (conflictDecorationsRef.current.length > 0) {
+        conflictDecorationsRef.current = editor.deltaDecorations(conflictDecorationsRef.current, []);
+      }
+      return;
+    }
+    const decorations: monaco.editor.IModelDeltaDecoration[] = [];
+    for (const block of activeConflicts) {
+      decorations.push({
+        range: new monaco.Range(block.startLine, 1, block.startLine, 1),
+        options: {
+          isWholeLine: true,
+          className: 'argus-conflict-current-header',
+          linesDecorationsClassName: 'argus-conflict-gutter-current',
+          overviewRuler: { color: '#10b981', position: monaco.editor.OverviewRulerLane.Right },
+        },
+      });
+      const currentBodyEnd = (block.baseLine ?? block.sepLine) - 1;
+      if (currentBodyEnd >= block.startLine + 1) {
+        decorations.push({
+          range: new monaco.Range(block.startLine + 1, 1, currentBodyEnd, 1),
+          options: {
+            isWholeLine: true,
+            className: 'argus-conflict-current-bg',
+            linesDecorationsClassName: 'argus-conflict-gutter-current',
+          },
+        });
+      }
+      decorations.push({
+        range: new monaco.Range(block.sepLine, 1, block.sepLine, 1),
+        options: {
+          isWholeLine: true,
+          className: 'argus-conflict-sep',
+          linesDecorationsClassName: 'argus-conflict-gutter-sep',
+          overviewRuler: { color: '#f59e0b', position: monaco.editor.OverviewRulerLane.Center },
+        },
+      });
+      if (block.endLine - 1 >= block.sepLine + 1) {
+        decorations.push({
+          range: new monaco.Range(block.sepLine + 1, 1, block.endLine - 1, 1),
+          options: {
+            isWholeLine: true,
+            className: 'argus-conflict-incoming-bg',
+            linesDecorationsClassName: 'argus-conflict-gutter-incoming',
+          },
+        });
+      }
+      decorations.push({
+        range: new monaco.Range(block.endLine, 1, block.endLine, 1),
+        options: {
+          isWholeLine: true,
+          className: 'argus-conflict-incoming-header',
+          linesDecorationsClassName: 'argus-conflict-gutter-incoming',
+          overviewRuler: { color: '#0ea5e9', position: monaco.editor.OverviewRulerLane.Right },
+        },
+      });
+    }
+    conflictDecorationsRef.current = editor.deltaDecorations(conflictDecorationsRef.current, decorations);
+  }, [activeConflicts, activeFile?.id]);
+
+  const applyResolvedBuffer = useCallback(
+    (next: string) => {
+      if (!activeFile) return;
+      if (isLocalMode) {
+        updateLocalTab(activeFile.id, (t) => ({
+          ...t,
+          buffer: next,
+          dirty: next !== activeFile.content,
+        }));
+      } else {
+        updateTab(activeFile.id, (t) => ({
+          ...t,
+          buffer: next,
+          dirty: next !== activeFile.content,
+        }));
+      }
+    },
+    [activeFile, isLocalMode, updateLocalTab, updateTab],
+  );
+
+  const handleJumpToConflict = useCallback((block: GitConflictBlock) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    editor.revealLineInCenter(block.startLine);
+    editor.setPosition({ lineNumber: block.startLine, column: 1 });
+    editor.focus();
+  }, []);
+
+  const handleResolveConflictOne = useCallback(
+    (index: number, choice: ConflictResolutionChoice) => {
+      const next = resolveConflictBlock(buffer, index, choice);
+      applyResolvedBuffer(next);
+      const label =
+        choice === 'current' ? '当前分支' : choice === 'incoming' ? '传入分支' : '两边代码';
+      notify(`已采用${label}解决第 ${index + 1} 处冲突（记得保存或一键标记已解决）`);
+    },
+    [buffer, applyResolvedBuffer, notify],
+  );
+
+  const handleResolveConflictAll = useCallback(
+    (choice: 'current' | 'incoming' | 'both') => {
+      const count = activeConflicts.length;
+      const next = resolveAllConflicts(buffer, choice);
+      applyResolvedBuffer(next);
+      const label = choice === 'current' ? '当前分支' : choice === 'incoming' ? '传入分支' : '两边代码';
+      notify(`已批量采用${label}解决全部 ${count} 处冲突`);
+    },
+    [activeConflicts.length, buffer, applyResolvedBuffer, notify],
+  );
+
+  const handleAskAiMergeConflict = useCallback(
+    (block: GitConflictBlock) => {
+      if (!activeFile) return;
+      const relPath = activeFile.path ? `${activeFile.path}/${activeFile.filename}` : activeFile.filename;
+      const prompt = buildAiConflictMergePrompt(relPath, buffer, block);
+      setRightTab('assistant');
+      revealChat();
+      setChatDraft(prompt);
+      notify(`已将第 ${block.index + 1} 处冲突填入右侧 AI 对话框，点击发送即可生成智能合并代码`);
+    },
+    [activeFile, buffer, revealChat, notify],
+  );
+
+  const handleSaveAndMarkConflictResolved = useCallback(async () => {
+    if (!activeFile || !isLocalMode || !localProject || !localActiveEntry || stagingConflict) return;
+    setStagingConflict(true);
+    try {
+      await writeFileText(localProject.dirHandle, localActiveEntry, buffer);
+      updateLocalTab(activeFile.id, (t) => ({ ...t, dirty: t.buffer !== buffer }));
+      const gitCwd = localProject.rootPath || loadSavedProjectPath(localProject.name);
+      const relPath = localActiveEntry.path
+        ? `${localActiveEntry.path}/${localActiveEntry.filename}`
+        : localActiveEntry.filename;
+      if (gitCwd) {
+        const res = await runGit('stage_file', gitCwd, { filePath: relPath });
+        if (!res.ok) {
+          notify(res.stderr || '已保存文件，但 git add 标记失败', 'err');
+          return;
+        }
+      }
+      hadConflictsFileRef.current = null;
+      setConflictClearedFileId(null);
+      setGitRefreshTick((n) => n + 1);
+      notify(`已保存并标记 ${relPath} 冲突已解决（git add 完成）`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : '标记已解决失败', 'err');
+    } finally {
+      setStagingConflict(false);
+    }
+  }, [activeFile, isLocalMode, localProject, localActiveEntry, stagingConflict, buffer, updateLocalTab, notify]);
+
+  const handleOpenFileFromGit = useCallback(
+    (relPath: string) => {
+      setGitDiffView(null);
+      if (!isLocalMode) return;
+      const norm = relPath.replace(/\\/g, '/').replace(/^\/+/, '');
+      const parts = norm.split('/');
+      const filename = parts.pop() || norm;
+      const dirPath = parts.join('/');
+      const found = localEntries.find(
+        (e) => (e.path ? `${e.path}/${e.filename}` : e.filename) === norm,
+      );
+      void openLocalFile(
+        found || { path: dirPath, filename, language: extensionLanguage(filename), size: 0 },
+        true,
+      );
+    },
+    [isLocalMode, localEntries, openLocalFile],
   );
 
   // -------------------------------------------------------------------------
@@ -4744,6 +4951,8 @@ export const WorkspacePage: React.FC = () => {
                 key={`left-git-${localProject.rootPath || localProject.name}`}
                 projectName={localProject.name}
                 localRootPath={localProject.rootPath}
+                refreshTrigger={gitRefreshTick}
+                onOpenFile={handleOpenFileFromGit}
                 onOpenFileDiff={(relPath, original, modified) => setGitDiffView({ relPath, original, modified })}
                 onFilesChanged={() => void handleRefreshOpenLocalTabs()}
               />
@@ -5251,6 +5460,24 @@ export const WorkspacePage: React.FC = () => {
                   )}
                 </div>
               )}
+
+              {/* Git Merge Conflict Visual Resolver Bar */}
+              <ConflictResolverBar
+                relPath={activeFile.path ? `${activeFile.path}/${activeFile.filename}` : activeFile.filename}
+                conflicts={activeConflicts}
+                justCleared={conflictClearedFileId === activeFile.id}
+                canStageResolved={Boolean(isLocalMode && localProject && localActiveEntry)}
+                stagingResolved={stagingConflict}
+                onJumpToConflict={handleJumpToConflict}
+                onResolveOne={handleResolveConflictOne}
+                onResolveAll={handleResolveConflictAll}
+                onAskAiMerge={handleAskAiMergeConflict}
+                onSaveAndMarkResolved={() => void handleSaveAndMarkConflictResolved()}
+                onDismissCleared={() => {
+                  hadConflictsFileRef.current = null;
+                  setConflictClearedFileId(null);
+                }}
+              />
 
               {/* AI Inline Code Change Visual Highlight Bar */}
               {aiHighlightPreview && (
@@ -5821,6 +6048,8 @@ export const WorkspacePage: React.FC = () => {
               key={`git-${localProject.rootPath || localProject.name}`}
               projectName={localProject.name}
               localRootPath={localProject.rootPath}
+              refreshTrigger={gitRefreshTick}
+              onOpenFile={handleOpenFileFromGit}
               onOpenFileDiff={(relPath, original, modified) => setGitDiffView({ relPath, original, modified })}
               onFilesChanged={() => void handleRefreshOpenLocalTabs()}
             />

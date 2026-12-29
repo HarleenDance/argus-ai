@@ -103,3 +103,85 @@ async def test_local_agent_ping_exec_git_and_security_gates(
         json={"command": "echo hi", "cwd": str(tmp_path)},
     )
     assert prod_exec.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_local_agent_git_merge_conflict_lifecycle(client, tmp_path):
+    """Verify merge conflict detection, abort, resolution staging, merge_continue, and option-injection rejection."""
+    import subprocess
+
+    headers = await _login_headers(client, "git_merge_user")
+
+    def run_git(*args: str) -> None:
+        subprocess.run(["git", *args], cwd=str(tmp_path), check=True, capture_output=True, text=True)
+
+    run_git("init", "-b", "main")
+    run_git("config", "user.name", "Tester")
+    run_git("config", "user.email", "tester@example.com")
+    target = tmp_path / "calc.py"
+    target.write_text("RATE = 1.0\n", encoding="utf-8")
+    run_git("add", "calc.py")
+    run_git("commit", "-m", "init")
+
+    # Diverging feature branch
+    run_git("checkout", "-b", "feat/rate")
+    target.write_text("RATE = 2.0\n", encoding="utf-8")
+    run_git("commit", "-am", "feat rate")
+
+    # Conflicting change on main
+    run_git("checkout", "main")
+    target.write_text("RATE = 3.0\n", encoding="utf-8")
+    run_git("commit", "-am", "main rate")
+
+    # Option injection on branch name must be rejected with 400
+    bad_branch = await client.post(
+        "/api/local-agent/git",
+        headers=headers,
+        json={"action": "merge", "cwd": str(tmp_path), "branch": "--strategy=ours"},
+    )
+    assert bad_branch.status_code == 400
+
+    # Trigger conflict via merge
+    merge_res = await client.post(
+        "/api/local-agent/git",
+        headers=headers,
+        json={"action": "merge", "cwd": str(tmp_path), "branch": "feat/rate"},
+    )
+    assert merge_res.status_code == 200
+    assert merge_res.json()["ok"] is False
+    assert "CONFLICT" in (merge_res.json()["stdout"] + merge_res.json()["stderr"])
+
+    # Status reports unmerged UU calc.py
+    st = await client.post("/api/local-agent/git", headers=headers, json={"action": "status", "cwd": str(tmp_path)})
+    assert "UU calc.py" in st.json()["stdout"]
+
+    # Abort restores clean state
+    ab = await client.post("/api/local-agent/git", headers=headers, json={"action": "merge_abort", "cwd": str(tmp_path)})
+    assert ab.status_code == 200 and ab.json()["ok"] is True
+    assert target.read_text(encoding="utf-8") == "RATE = 3.0\n"
+
+    # Re-trigger conflict, resolve manually, stage_file, then merge_continue
+    merge_again = await client.post(
+        "/api/local-agent/git",
+        headers=headers,
+        json={"action": "merge", "cwd": str(tmp_path), "branch": "feat/rate"},
+    )
+    assert merge_again.json()["ok"] is False
+    target.write_text("RATE = 3.5\n", encoding="utf-8")
+
+    staged = await client.post(
+        "/api/local-agent/git",
+        headers=headers,
+        json={"action": "stage_file", "cwd": str(tmp_path), "filePath": "calc.py"},
+    )
+    assert staged.status_code == 200 and staged.json()["ok"] is True
+
+    cont = await client.post(
+        "/api/local-agent/git",
+        headers=headers,
+        json={"action": "merge_continue", "cwd": str(tmp_path)},
+    )
+    assert cont.status_code == 200 and cont.json()["ok"] is True
+
+    st_final = await client.post("/api/local-agent/git", headers=headers, json={"action": "status", "cwd": str(tmp_path)})
+    assert "UU" not in st_final.json()["stdout"]

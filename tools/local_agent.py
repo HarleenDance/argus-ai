@@ -76,6 +76,9 @@ GIT_ACTIONS = {
     "stage": ["git", "add", "-A"],
     "branch": ["git", "branch", "--format=%(refname:short)"],
     "pull": ["git", "pull", "--ff-only"],
+    "pull_merge": ["git", "pull", "--no-rebase"],
+    "merge_abort": ["git", "merge", "--abort"],
+    "merge_continue": ["git", "commit", "--no-edit"],
     "push": ["git", "push"],
 }
 
@@ -198,11 +201,26 @@ class AgentHandler(BaseHTTPRequestHandler):
                 if (
                     not isinstance(branch, str)
                     or not branch.strip()
+                    or branch.strip().startswith("-")
                     or not re.fullmatch(r"[A-Za-z0-9._\-/]+", branch.strip())
                 ):
                     self._send_json(400, {"ok": False, "error": "valid branch name required"}, cors)
                     return
                 result = run_command(["git", "checkout", branch.strip()], cwd)
+                result["ok"] = result["returncode"] == 0
+                self._send_json(200, result, cors)
+                return
+            if action == "merge":
+                branch = body.get("branch")
+                if (
+                    not isinstance(branch, str)
+                    or not branch.strip()
+                    or branch.strip().startswith("-")
+                    or not re.fullmatch(r"[A-Za-z0-9._\-/]+", branch.strip())
+                ):
+                    self._send_json(400, {"ok": False, "error": "valid branch name required"}, cors)
+                    return
+                result = run_command(["git", "merge", "--no-ff", branch.strip()], cwd)
                 result["ok"] = result["returncode"] == 0
                 self._send_json(200, result, cors)
                 return

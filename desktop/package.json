@@ -1,6 +1,6 @@
 {
   "name": "argus-ai-desktop",
-  "version": "0.60.0",
+  "version": "0.60.1",
   "description": "Argus AI 稳定版桌面端（Electron + 本地 Python/SQLite 零 Docker Sidecar + 原生工作区/Git/流式终端）",
   "main": "electron/main.js",
   "bin": {

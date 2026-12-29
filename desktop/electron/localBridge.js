@@ -724,10 +724,26 @@ class LocalBridge {
 
     if (action === 'checkout') {
       const branch = String(extra?.branch || '').trim();
-      if (!branch || !/^[A-Za-z0-9._\-/]+$/.test(branch)) {
+      if (!branch || branch.startsWith('-') || !/^[A-Za-z0-9._\-/]+$/.test(branch)) {
         return { ok: false, stdout: '', stderr: '分支名格式无效', returncode: 1 };
       }
       return runExecFile('git', ['checkout', branch], realCwd);
+    }
+
+    if (action === 'merge') {
+      const branch = String(extra?.branch || '').trim();
+      if (!branch || branch.startsWith('-') || !/^[A-Za-z0-9._\-/]+$/.test(branch)) {
+        return { ok: false, stdout: '', stderr: '待合并的分支名格式无效', returncode: 1 };
+      }
+      return runExecFile('git', ['merge', '--no-ff', branch], realCwd);
+    }
+
+    if (action === 'merge_abort') {
+      return runExecFile('git', ['merge', '--abort'], realCwd);
+    }
+
+    if (action === 'merge_continue') {
+      return runExecFile('git', ['commit', '--no-edit'], realCwd);
     }
 
     if (action === 'push') {
@@ -736,6 +752,10 @@ class LocalBridge {
 
     if (action === 'pull') {
       return runExecFile('git', ['pull', '--ff-only'], realCwd);
+    }
+
+    if (action === 'pull_merge') {
+      return runExecFile('git', ['pull', '--no-rebase'], realCwd);
     }
 
     if (

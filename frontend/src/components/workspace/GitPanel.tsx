@@ -1,18 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDownToLine,
   ArrowUpFromLine,
+  CheckCircle2,
   FileDiff,
   GitBranch,
   GitCommitHorizontal,
+  GitMerge,
   Loader2,
   Minus,
   Plus,
   RefreshCw,
   RotateCcw,
   Sparkles,
+  XCircle,
 } from 'lucide-react';
 import { execCommand, runGit } from '../../lib/localAgent';
+import { isConflictStatusCode } from '../../lib/gitConflict';
 import { getDesktopBridge } from '../../lib/desktopBridge';
 import { chatApi } from '../../lib/api';
 import { useView } from '../../contexts/ViewContext';
@@ -23,7 +28,9 @@ interface GitPanelProps {
   projectName: string;
   localRootPath?: string;
   onOpenFileDiff?: (relPath: string, original: string, modified: string) => void;
+  onOpenFile?: (relPath: string) => void;
   onFilesChanged?: () => void;
+  refreshTrigger?: number;
 }
 
 interface StatusEntry {
@@ -90,7 +97,9 @@ export default function GitPanel({
   projectName,
   localRootPath,
   onOpenFileDiff,
+  onOpenFile,
   onFilesChanged,
+  refreshTrigger = 0,
 }: GitPanelProps) {
   const { view } = useView();
   const [cwd, setCwd] = useState(() => localRootPath || loadSavedProjectPath(projectName));
@@ -104,6 +113,9 @@ export default function GitPanel({
   const [gitError, setGitError] = useState<string | null>(null);
   const [branches, setBranches] = useState<string[]>([]);
   const [switching, setSwitching] = useState(false);
+  const [mergeTarget, setMergeTarget] = useState('');
+  const [mergeInProgress, setMergeInProgress] = useState(false);
+  const [pullDiverged, setPullDiverged] = useState(false);
   const [aiGenerating, setAiGenerating] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState<IdePromptDialogState | null>(null);
 
@@ -148,7 +160,7 @@ export default function GitPanel({
 
   useEffect(() => {
     if (cwd) void refresh();
-  }, [cwd, refresh]);
+  }, [cwd, refresh, refreshTrigger]);
 
   const loadDiff = useCallback(async () => {
     if (!cwd) return;
@@ -303,6 +315,7 @@ export default function GitPanel({
   const pull = useCallback(async () => {
     if (!cwd) return;
     setLoading(true);
+    setPullDiverged(false);
     try {
       const res = await runGit('pull', cwd);
       if (res.ok) {
@@ -310,10 +323,130 @@ export default function GitPanel({
         onFilesChanged?.();
         setNotice({ kind: 'ok', text: res.stdout.trim() || 'git pull 完成' });
       } else {
-        setNotice({ kind: 'err', text: res.stderr || 'pull 失败' });
+        const combined = `${res.stderr}\n${res.stdout}`;
+        if (/not possible to fast-forward|divergent|cannot fast-forward/i.test(combined)) {
+          setPullDiverged(true);
+          setNotice({
+            kind: 'err',
+            text: '远端分支已产生分叉，无法快进拉取（--ff-only）。可点击下方「拉取并进入冲突合并」手动处理。',
+          });
+        } else {
+          setNotice({ kind: 'err', text: res.stderr || 'pull 失败' });
+        }
       }
     } catch (err) {
       setNotice({ kind: 'err', text: err instanceof Error ? err.message : 'pull 失败' });
+    } finally {
+      setLoading(false);
+    }
+  }, [cwd, refresh, onFilesChanged]);
+
+  const pullWithMerge = useCallback(async () => {
+    if (!cwd) return;
+    setLoading(true);
+    setPullDiverged(false);
+    try {
+      const res = await runGit('pull_merge', cwd);
+      const combined = `${res.stdout}\n${res.stderr}`;
+      await refresh();
+      onFilesChanged?.();
+      if (res.ok) {
+        setMergeInProgress(false);
+        setNotice({ kind: 'ok', text: res.stdout.trim() || '已拉取并自动合并完成' });
+      } else if (/conflict/i.test(combined)) {
+        setMergeInProgress(true);
+        const st = await runGit('status', cwd);
+        const firstConflict = parseStatus(st.stdout).entries.find((e) => isConflictStatusCode(e.code));
+        if (firstConflict && onOpenFile) onOpenFile(firstConflict.path);
+        setNotice({ kind: 'err', text: '拉取产生合并冲突，已自动定位冲突文件，请在编辑器顶部一键合并' });
+      } else {
+        setNotice({ kind: 'err', text: res.stderr || res.stdout || '拉取合并失败' });
+      }
+    } catch (err) {
+      setNotice({ kind: 'err', text: err instanceof Error ? err.message : '拉取合并失败' });
+    } finally {
+      setLoading(false);
+    }
+  }, [cwd, refresh, onFilesChanged, onOpenFile]);
+
+  const mergeBranch = useCallback(
+    async (branchToMerge: string) => {
+      if (!cwd || !branchToMerge) return;
+      setLoading(true);
+      setNotice(null);
+      try {
+        const res = await runGit('merge', cwd, { branch: branchToMerge });
+        const combined = `${res.stdout}\n${res.stderr}`;
+        await refresh();
+        onFilesChanged?.();
+        if (res.ok) {
+          setMergeInProgress(false);
+          setNotice({ kind: 'ok', text: `已成功将 ${branchToMerge} 合并到当前分支` });
+        } else if (/conflict/i.test(combined)) {
+          setMergeInProgress(true);
+          const st = await runGit('status', cwd);
+          const firstConflict = parseStatus(st.stdout).entries.find((e) => isConflictStatusCode(e.code));
+          if (firstConflict && onOpenFile) onOpenFile(firstConflict.path);
+          setNotice({
+            kind: 'err',
+            text: `合并 ${branchToMerge} 发现冲突，已在编辑器打开冲突文件，支持一键采用当前/传入/两者或 AI 合并`,
+          });
+        } else {
+          setNotice({ kind: 'err', text: res.stderr || res.stdout || '合并分支失败' });
+        }
+      } catch (err) {
+        setNotice({ kind: 'err', text: err instanceof Error ? err.message : '合并分支失败' });
+      } finally {
+        setLoading(false);
+      }
+    },
+    [cwd, refresh, onFilesChanged, onOpenFile],
+  );
+
+  const requestAbortMerge = useCallback(() => {
+    if (!cwd) return;
+    setConfirmDialog({
+      mode: 'confirm',
+      title: '放弃当前合并 (git merge --abort)',
+      description: '将取消正在进行的合并操作并恢复到合并前状态，未提交的冲突修改会丢失。',
+      confirmLabel: '确认放弃合并',
+      danger: true,
+      onConfirm: async () => {
+        setLoading(true);
+        try {
+          const res = await runGit('merge_abort', cwd);
+          if (res.ok) {
+            setMergeInProgress(false);
+            await refresh();
+            onFilesChanged?.();
+            setNotice({ kind: 'ok', text: '已放弃合并并恢复工作区' });
+          } else {
+            setNotice({ kind: 'err', text: res.stderr || '放弃合并失败' });
+          }
+        } catch (err) {
+          setNotice({ kind: 'err', text: err instanceof Error ? err.message : '放弃合并失败' });
+        } finally {
+          setLoading(false);
+        }
+      },
+    });
+  }, [cwd, refresh, onFilesChanged]);
+
+  const continueMergeCommit = useCallback(async () => {
+    if (!cwd) return;
+    setLoading(true);
+    try {
+      const res = await runGit('merge_continue', cwd);
+      if (res.ok) {
+        setMergeInProgress(false);
+        await refresh();
+        onFilesChanged?.();
+        setNotice({ kind: 'ok', text: '已完成合并提交！' });
+      } else {
+        setNotice({ kind: 'err', text: res.stderr || res.stdout || '完成合并提交失败（请确认所有冲突文件已保存并暂存）' });
+      }
+    } catch (err) {
+      setNotice({ kind: 'err', text: err instanceof Error ? err.message : '完成合并提交失败' });
     } finally {
       setLoading(false);
     }
@@ -388,6 +521,32 @@ export default function GitPanel({
     if (current && !branches.includes(current)) return [current, ...branches];
     return branches;
   }, [branches, status]);
+
+  const otherBranches = useMemo(
+    () => branchOptions.filter((b) => b && b !== status?.branch),
+    [branchOptions, status?.branch],
+  );
+
+  useEffect(() => {
+    if (otherBranches.length > 0 && (!mergeTarget || !otherBranches.includes(mergeTarget))) {
+      setMergeTarget(otherBranches[0]);
+    } else if (otherBranches.length === 0) {
+      setMergeTarget('');
+    }
+  }, [otherBranches, mergeTarget]);
+
+  const conflictEntries = useMemo(
+    () => (status?.entries || []).filter((e) => isConflictStatusCode(e.code)),
+    [status],
+  );
+  const normalEntries = useMemo(
+    () => (status?.entries || []).filter((e) => !isConflictStatusCode(e.code)),
+    [status],
+  );
+
+  useEffect(() => {
+    if (conflictEntries.length > 0) setMergeInProgress(true);
+  }, [conflictEntries.length]);
 
   if (!cwd) {
     return <AgentGate projectName={projectName} onReady={setCwd} title="Git 面板" />;
@@ -476,17 +635,142 @@ export default function GitPanel({
 
       {status && (
         <>
+          {pullDiverged && (
+            <div className="flex flex-col gap-1.5 rounded-lg border border-amber-300 bg-amber-50/90 p-2 text-[11px] text-amber-800 dark:border-amber-500/35 dark:bg-amber-500/12 dark:text-amber-200">
+              <span>远端与本地存在分叉，可拉取并进入可视化冲突合并：</span>
+              <button
+                type="button"
+                data-testid="git-pull-merge-btn"
+                disabled={loading}
+                onClick={() => void pullWithMerge()}
+                className="inline-flex items-center justify-center gap-1 rounded-md bg-amber-600 px-2.5 py-1 font-medium text-white hover:bg-amber-500 disabled:opacity-50"
+              >
+                <GitMerge className="h-3 w-3" />
+                拉取并合并 (git pull --no-rebase)
+              </button>
+            </div>
+          )}
+
+          {(conflictEntries.length > 0 || mergeInProgress) && (
+            <div
+              data-testid="git-conflicts-section"
+              className={[
+                'rounded-lg border',
+                conflictEntries.length > 0
+                  ? 'border-rose-300 bg-rose-50/70 dark:border-rose-500/40 dark:bg-rose-500/10'
+                  : 'border-emerald-300 bg-emerald-50/70 dark:border-emerald-500/40 dark:bg-emerald-500/10',
+              ].join(' ')}
+            >
+              <div className="flex items-center justify-between gap-1 border-b border-rose-200/80 px-2 py-1.5 dark:border-rose-500/25">
+                <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-rose-700 dark:text-rose-300">
+                  {conflictEntries.length > 0 ? (
+                    <>
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                      合并冲突（{conflictEntries.length} 个文件）
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                      <span className="text-emerald-700 dark:text-emerald-300">冲突已全部解决</span>
+                    </>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  data-testid="git-merge-abort-btn"
+                  disabled={loading}
+                  onClick={requestAbortMerge}
+                  title="放弃合并 (git merge --abort)"
+                  className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium text-rose-600 hover:bg-rose-100 dark:text-rose-300 dark:hover:bg-rose-500/20"
+                >
+                  <XCircle className="h-3 w-3" />
+                  放弃合并
+                </button>
+              </div>
+              {conflictEntries.length > 0 ? (
+                <div className="max-h-40 overflow-y-auto py-1">
+                  {conflictEntries.map((entry) => (
+                    <div
+                      key={`conflict-${entry.path}`}
+                      className="flex items-center justify-between gap-1 px-2 py-1 hover:bg-rose-100/70 dark:hover:bg-rose-500/15"
+                    >
+                      <button
+                        type="button"
+                        data-testid={`git-conflict-file-${entry.path.split('/').pop()}`}
+                        onClick={() => (onOpenFile ? onOpenFile(entry.path) : void openEntryDiff(entry))}
+                        className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                        title="在主编辑器打开并一键可视化合并冲突"
+                      >
+                        <span className="shrink-0 rounded bg-rose-600 px-1 py-0.5 text-[9.5px] font-bold text-white">
+                          冲突
+                        </span>
+                        <span className="min-w-0 flex-1 truncate font-mono text-[11px] font-medium text-rose-900 dark:text-rose-100">
+                          {entry.path}
+                        </span>
+                        <span className="shrink-0 text-[10px] font-medium text-rose-600 dark:text-rose-300">
+                          去合并 →
+                        </span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="p-2">
+                  <button
+                    type="button"
+                    data-testid="git-merge-continue-btn"
+                    disabled={loading}
+                    onClick={() => void continueMergeCommit()}
+                    className="inline-flex w-full items-center justify-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    完成合并提交 (git commit --no-edit)
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {otherBranches.length > 0 && (
+            <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50/70 p-1.5 dark:border-zinc-800 dark:bg-zinc-900/50">
+              <GitMerge className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+              <select
+                value={mergeTarget}
+                onChange={(e) => setMergeTarget(e.target.value)}
+                disabled={loading}
+                data-testid="git-merge-branch-select"
+                className="min-w-0 flex-1 truncate rounded border border-slate-200 bg-white px-1.5 py-1 text-[11px] text-slate-700 outline-none focus:border-indigo-400 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                title="选择要合并进当前分支的目标分支"
+              >
+                {otherBranches.map((b) => (
+                  <option key={b} value={b}>
+                    合并 {b} → {status.branch}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                data-testid="git-merge-btn"
+                disabled={loading || !mergeTarget}
+                onClick={() => void mergeBranch(mergeTarget)}
+                className="shrink-0 rounded-md bg-indigo-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+              >
+                合并
+              </button>
+            </div>
+          )}
+
           <div className="rounded-lg border border-slate-200 dark:border-zinc-800">
             <div className="flex items-center justify-between border-b border-slate-100 px-2 py-1.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase dark:border-zinc-800 dark:text-zinc-500">
               <span>变更文件（点击对比 Diff）</span>
             </div>
-            {status.entries.length === 0 ? (
+            {normalEntries.length === 0 ? (
               <div className="px-2 py-3 text-center text-[11px] text-slate-400 dark:text-zinc-500">
-                工作区干净，没有待提交的变更
+                {conflictEntries.length > 0 ? '请先在上方解决所有冲突文件' : '工作区干净，没有待提交的变更'}
               </div>
             ) : (
               <div className="max-h-52 overflow-y-auto">
-                {status.entries.map((entry) => {
+                {normalEntries.map((entry) => {
                   const meta = statusLabel(entry.code);
                   return (
                     <div

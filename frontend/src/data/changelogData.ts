@@ -17,9 +17,21 @@ export interface ChangelogRelease {
   items: ChangelogItem[];
 }
 
-export const CURRENT_VERSION = 'v0.60.0';
+export const CURRENT_VERSION = 'v0.60.1';
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
+  {
+    version: 'v0.60.1',
+    title: 'AI 工作区新增 Git 合并冲突可视化一键合并器',
+    date: '2026-12-29',
+    isMajor: false,
+    isLive: true,
+    summary: '支持 Git 面板一键合并分支、自动识别未合并冲突文件并在主编辑器内以绿/琥珀/蓝色高亮冲突块，提供逐块与批量「采用当前 / 采用传入 / 保留两者 / AI 智能合并」、一键暂存标记已解决与完成合并提交，覆盖全部 4 端本地执行引擎与只读沙箱防越权。',
+    items: [
+      { type: 'feat', text: '编辑器可视化冲突合并栏（ConflictResolverBar）：支持标准 2-way 与 diff3 3-way 冲突标记、上一处/下一处快速定位、单块或批量采纳、一键填入 AI 助手智能合并，清空冲突后可一键保存并执行 git add。', pr: 'workspace' },
+      { type: 'feat', text: 'Git 面板冲突优先区与分支合并流：新增合并分支选择器、拉取分叉时显式进入合并、放弃合并（git merge --abort）与完成合并提交（git commit --no-edit），拒绝以连字符开头的分支名防参数注入。', pr: 'git' },
+    ],
+  },
   {
     version: 'v0.60.0',
     title: 'AI 工作区全面升级、零配置内嵌终端、30 天免登录缓存与高精度神经语音转写',

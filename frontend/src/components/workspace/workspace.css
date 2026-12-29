@@ -77,3 +77,40 @@
   margin-left: 3px;
   border-radius: 2px;
 }
+
+/* Git merge conflict visual block highlighting inside Monaco Editor */
+.argus-conflict-current-header {
+  background: rgba(16, 185, 129, 0.24) !important;
+  font-weight: 600;
+}
+.argus-conflict-current-bg {
+  background: rgba(16, 185, 129, 0.11) !important;
+}
+.argus-conflict-sep {
+  background: rgba(245, 158, 11, 0.22) !important;
+}
+.argus-conflict-incoming-bg {
+  background: rgba(14, 165, 233, 0.11) !important;
+}
+.argus-conflict-incoming-header {
+  background: rgba(14, 165, 233, 0.24) !important;
+  font-weight: 600;
+}
+.argus-conflict-gutter-current {
+  background: #10b981;
+  width: 4px !important;
+  margin-left: 3px;
+  border-radius: 2px;
+}
+.argus-conflict-gutter-incoming {
+  background: #0ea5e9;
+  width: 4px !important;
+  margin-left: 3px;
+  border-radius: 2px;
+}
+.argus-conflict-gutter-sep {
+  background: #f59e0b;
+  width: 4px !important;
+  margin-left: 3px;
+  border-radius: 2px;
+}
